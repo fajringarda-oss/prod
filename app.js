@@ -1,0 +1,495 @@
+const $ = (s, a = document) => a.querySelector(s), $$ = (s, a = document) => [...a.querySelectorAll(s)];
+const WARNA = { ob: '#B5691C', cg: '#1F6A9E' };
+const isoLokal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const hariIni = () => isoLokal(new Date());
+const akhirBulan = b => { const [y, m] = b.split('-').map(Number); return new Date(y, m, 0).getDate(); };
+const tgl = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d || 1).toLocaleDateString('id-ID', d ? { day: 'numeric', month: 'short', year: 'numeric' } : { month: 'long', year: 'numeric' }); };
+const jml = (a, k) => a.reduce((n, r) => n + (Number(r[k]) || 0), 0);
+const bagi = (a, b) => b ? a / b : null;
+const idBaru = () => crypto.randomUUID ? crypto.randomUUID() : 'd' + Date.now() + Math.random().toString(16).slice(2);
+
+const S = { user: null, master: {}, dari: hariIni().slice(0, 8) + '01', sampai: hariIni(), bulan: hariIni().slice(0, 7), hari: '', pit: '', cari: '', batas: 100, data: [], urut: 0 };
+const MENU = [
+  ['', [['dasbor', 'Dasbor'], ['coal', 'Coal getting'], ['barging', 'Barging'], ['laporan', 'Laporan'], ['unggah', 'Unggah Excel']]],
+  ['Input harian', [['Produksi', 'Produksi per digger'], ['Hauling', 'Hauling per unit'], ['Timbangan', 'Ritase timbangan'], ['MutasiStok', 'Stockpile dan kapal'], ['Solar', 'Pemakaian solar'], ['MasukSolar', 'Penerimaan solar'], ['Cuaca', 'Hujan dan slippery'], ['JamAlat', 'Jam alat']]],
+  ['Pengaturan', [['Target', 'Target bulanan'], ['Unit', 'Unit alat'], ['Kontraktor', 'Kontraktor'], ['Kapal', 'Kapal'], ['Stockpile', 'Daftar stockpile'], ['Pit', 'Pit'], ['AwalTahun', 'Produksi awal tahun'], ['pengguna', 'Pengguna']]]
+];
+const KHUSUS_ADMIN = ['pengguna', 'unggah'];
+const bisaTulis = t => !SKEMA[t].hanyaImpor && (S.user.peran === 'Admin' || (S.user.peran === 'Operator' && !SKEMA[t].master));
+const bisaUbah = (t, r) => bisaTulis(t) && (S.user.peran === 'Admin' || r.dibuat_oleh === S.user.username);
+
+let jamInfo;
+function info(p, salah) { const e = $('#info'); e.textContent = p; e.className = 'tampil' + (salah ? ' salah' : ''); clearTimeout(jamInfo); jamInfo = setTimeout(() => e.className = '', salah ? 7000 : 3000); }
+function tangani(e) { if (e.kode === 'SESI') { Sesi.token = null; S.user = null; $('#dialog').close(); layarMasuk(e.message); } else info(e.message, true); }
+
+/* ---------- Masuk ---------- */
+function layarMasuk(pesan = '') {
+  $('#akar').innerHTML = `<main class="masuk"><img class="pit" src="img/login.svg" alt="">
+    <header><h1>Admin produksi</h1><p>${esc(CONFIG.NAMA_PERUSAHAAN)}</p></header>
+    <form id="fmasuk"><h2>Masuk</h2>
+    ${DEMO ? `<p class="catatan">Pratinjau dengan data 1–26 Desember 2026. Perubahan di sini tidak disimpan.</p>
+      ${[['admin', 'Admin'], ['operator', 'Operator'], ['manajemen', 'Manajemen']].map(([u, l]) => `<button name="u" value="${u}" class="${u === 'admin' ? 'utama' : ''}">Masuk sebagai ${l}</button>`).join('')}`
+    : `<label>Username<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <label>Kata sandi<span class="sandi"><input name="sandi" type="password" autocomplete="current-password" required><button type="button" id="lihat" aria-pressed="false">Lihat</button></span></label><button class="utama">Masuk</button>`}
+    <p class="salah-teks" role="alert">${esc(pesan)}</p></form></main>`;
+  if ($('#lihat')) $('#lihat').onclick = e => { const i = $('[name=sandi]'), buka = i.type === 'password'; i.type = buka ? 'text' : 'password'; e.target.textContent = buka ? 'Tutup' : 'Lihat'; e.target.setAttribute('aria-pressed', buka); };
+  $('#fmasuk').onsubmit = async e => {
+    e.preventDefault(); const f = e.target, b = e.submitter || $('.utama', f), tulisan = b.textContent; b.disabled = true; b.textContent = 'Memeriksa…'; $('.salah-teks', f).textContent = '';
+    try {
+      const h = await api('masuk', DEMO ? { username: b.value } : { username: f.username.value, sandi: f.sandi.value });
+      Sesi.token = h.token; S.user = h.pengguna; S.master = h.master; kerangka();
+    } catch (x) { $('.salah-teks', f).textContent = x.message; b.disabled = false; b.textContent = tulisan; }
+  };
+}
+function keluar() { Sesi.token = null; S.user = null; layarMasuk(); }
+
+/* ---------- Kerangka ---------- */
+function kerangka() {
+  const admin = S.user.peran === 'Admin';
+  $('#akar').innerHTML = `<header class="atas"><button id="bmenu" aria-expanded="false" aria-controls="sisi">Menu</button><b>Admin produksi</b></header>
+    <nav id="sisi" aria-label="Menu utama"><div class="merek"><b>Admin produksi</b><span>${esc(CONFIG.NAMA_PERUSAHAAN)}</span></div>
+    ${MENU.map(([g, x]) => { const y = x.filter(([k]) => !KHUSUS_ADMIN.includes(k) || admin); return `${g ? `<h2>${g}</h2>` : ''}${y.map(([k, l]) => `<a href="#${k}">${l}</a>`).join('')}`; }).join('')}
+    <div class="akun"><b>${esc(S.user.nama)}</b><span>${esc(S.user.peran)}${DEMO ? ' (demo)' : ''}</span>${DEMO ? '' : '<button id="bsandi">Ganti kata sandi</button>'}<button id="bkeluar">Keluar</button></div></nav>
+    <main id="isi" tabindex="-1"></main>`;
+  $('#bmenu').onclick = () => $('#bmenu').setAttribute('aria-expanded', $('#sisi').classList.toggle('buka'));
+  $('#bkeluar').onclick = keluar; if ($('#bsandi')) $('#bsandi').onclick = formSandi;
+  rute();
+}
+function rute() {
+  if (!S.user) return;
+  let h = location.hash.slice(1) || 'dasbor';
+  if (!(h in SKEMA) && !['dasbor', 'coal', 'barging', 'laporan', 'unggah', 'pengguna'].includes(h) || (KHUSUS_ADMIN.includes(h) && S.user.peran !== 'Admin')) h = 'dasbor';
+  S.urut++; S.hal = h; S.cari = ''; S.batas = 100;   // urut baru: hasil muat halaman lama dibuang
+  $('#sisi').classList.remove('buka'); $('#bmenu').setAttribute('aria-expanded', 'false');
+  $$('#sisi a').forEach(a => a.getAttribute('href') === '#' + h ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  scrollTo(0, 0); if ($('#tip')) $('#tip').hidden = true;
+  ({ dasbor: halDasbor, coal: halCoal, barging: halBarging, unggah: halUnggah, laporan: halLaporan, pengguna: halPengguna }[h] || halTabel)(h);
+}
+addEventListener('hashchange', rute);
+
+// Ambil data; hasil yang datang terlambat (pengguna sudah pindah halaman) dibuang.
+async function muat(wadah, fn) {
+  const no = ++S.urut; wadah.innerHTML = '<p class="muat">Memuat data…</p>';
+  try { const d = await fn(); return no === S.urut ? d : null; }
+  catch (e) {
+    if (no !== S.urut) return null;
+    if (e.kode === 'SESI') { tangani(e); return null; }
+    wadah.innerHTML = `<div class="kosong-hal"><p>${esc(e.message)}</p><button>Coba lagi</button></div>`; $('button', wadah).onclick = rute; return null;
+  }
+}
+
+/* ---------- Dasbor ---------- */
+const kelompok = (a, k) => a.reduce((o, r) => { const n = typeof k === 'function' ? k(r) : r[k]; (o[n] ??= []).push(r); return o; }, {});
+const vol = (a, m) => jml(a.filter(r => r.material === m), 'volume');
+const kontraktorDari = () => { const m = Object.fromEntries(S.master.Unit.map(u => [u.kode, u.kontraktor])); return k => m[k] || 'Tanpa kontraktor'; };
+// Jam tersedia = 24 jam x jumlah hari x jumlah unit yang tercatat. PA = (tersedia - breakdown) / tersedia. UA = jam kerja / (tersedia - breakdown).
+function hitungAlat(a, hari) {
+  const u = Object.values(kelompok(a, 'unit')).map(x => ({ w: jml(x, 'jam_kerja'), b: jml(x, 'breakdown') })), m = 24 * hari, jalan = u.filter(x => x.w), w = jml(u, 'w'), b = jml(u, 'b');
+  return { n: u.length, w, b, s: Math.max(0, m * u.length - w - b), pa: bagi((m * u.length - b) * 100, m * u.length), ua: bagi(w * 100, m * jalan.length - jml(jalan, 'b')) };
+}
+// Baris rekap: [nama, keterangan, ritase OB, BCM, ritase batubara, ton]
+const rekapMaterial = (a, k) => Object.entries(kelompok(a, k)).map(([n, x]) => { const o = x.filter(r => r.material === 'Overburden'), c = x.filter(r => r.material === 'Batubara'); return { n, x, ro: jml(o, 'ritase'), ob: jml(o, 'volume'), rc: jml(c, 'ritase'), cg: jml(c, 'volume') }; });
+function tabelBatang(kepala, baris) {
+  const mo = Math.max(1, ...baris.map(b => b.ob)), mc = Math.max(1, ...baris.map(b => b.cg)), sel = (v, r, m, w) => `<td class="n">${v ? `${angka(v)}<i class="bt" style="width:${v / m * 100}%;background:${w}"></i><small>${angka(r)} rit</small>` : '–'}</td>`;
+  return `<table class="padat"><thead><tr>${kepala.map((h, i) => `<th${i ? ' class="n"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${baris.map(b => `<tr><td><b>${esc(b.n)}</b><small>${esc(b.ket)}</small></td>${sel(b.ob, b.ro, mo, WARNA.ob)}${sel(b.cg, b.rc, mc, WARNA.cg)}</tr>`).join('')}</tbody></table>`;
+}
+async function halDasbor() {
+  const pit = S.master.Pit.filter(p => p.aktif === 'Ya'); if (pit.length < 2) S.pit = '';
+  $('#isi').innerHTML = `<div class="judul"><h1>Dasbor</h1><div class="saring"><label>Bulan<input type="month" id="bulan" value="${S.bulan}" max="${hariIni().slice(0, 7)}"></label><label>Tanggal<select id="hari"></select></label>${pit.length > 1 ? `<label>Pit<select id="pit"><option value="">Semua pit</option>${pit.map(p => `<option ${p.nama === S.pit ? 'selected' : ''}>${esc(p.nama)}</option>`).join('')}</select></label>` : ''}</div></div><div id="badan"></div>`;
+  let bln, d;
+  const gambar = async () => {
+    if (!bln) return;
+    // Stok, kapal, dan angka tahunan dihitung server sampai tanggal yang dipilih.
+    const sampai = S.hari || S.bulan + '-' + akhirBulan(S.bulan);
+    if (d.sampai !== sampai) { const p = await muat($('#badan'), () => api('rentang', { dari: sampai, sampai, tabel: [], saldo: true, dasbor: true })); if (!p) return; d = { ...bln, ...p, sampai }; }
+    gambarDasbor(d);
+  };
+  const ambil = async () => {
+    const sampai = S.bulan + '-' + akhirBulan(S.bulan), n = await muat($('#badan'), () => api('rentang', { dari: S.bulan + '-01', sampai, ringkas: true, saldo: true, dasbor: true, tabel: ['Produksi', 'Hauling', 'JamAlat', 'Solar', 'Cuaca'] }));
+    if (!n) return;
+    bln = n; d = { ...n, sampai };
+    const h = [...new Set(n.Produksi.map(r => r.tanggal))].sort().reverse(); if (!h.includes(S.hari)) S.hari = '';
+    $('#hari').innerHTML = `<option value="">Satu bulan</option>${h.map(t => `<option value="${t}" ${t === S.hari ? 'selected' : ''}>${tgl(t)}</option>`).join('')}`;
+    await gambar();
+  };
+  $('#bulan').onchange = e => { if (/^\d{4}-\d{2}$/.test(e.target.value)) { S.bulan = e.target.value; ambil(); } };
+  $('#hari').onchange = e => { S.hari = e.target.value; gambar(); };
+  if ($('#pit')) $('#pit').onchange = e => { S.pit = e.target.value; gambar(); };
+  S.ulang = () => d && gambarDasbor(d);
+  S.pilihHari = t => { const o = $(`#hari option[value="${t}"]`); if (o) { S.hari = S.hari === t ? '' : t; $('#hari').value = S.hari; gambar(); } };
+  await ambil();
+}
+function gambarDasbor(d) {
+  const w = $('#badan'); if (!w) return;
+  const hari = akhirBulan(S.bulan), bln = d.Produksi.filter(r => !S.pit || r.pit === S.pit), hr = a => S.hari ? a.filter(r => r.tanggal === S.hari) : a, pr = hr(bln);
+  if (!pr.length) { w.innerHTML = `<div class="kosong-hal"><p>Belum ada produksi untuk ${tgl(S.bulan)}${S.pit ? ' di ' + esc(S.pit) : ''}.</p>${bisaTulis('Produksi') ? '<a class="tombol utama" href="#Produksi">Input produksi</a>' : ''}</div>`; return; }
+  const tgls = [...new Set(bln.map(r => r.tanggal))].sort(), akhir = S.hari || tgls.at(-1), n = Number(akhir.slice(8)), sdIni = bln.filter(r => r.tanggal <= akhir);
+  const tg = S.master.Target.filter(t => t.bulan === S.bulan && (!S.pit || t.pit === S.pit)), tOb = jml(tg, 'target_ob'), tCg = jml(tg, 'target_batubara');
+  const ob = vol(pr, 'Overburden'), cg = vol(pr, 'Batubara'), sampaiTgl = `${n} ${tgl(S.bulan).split(' ')[0]}`;
+  const capai = (nama, m, t, sat, k) => {
+    const v = vol(pr, m), mtd = vol(sdIni, m), rata = vol(bln, m) / tgls.length, sd = t / hari * n, p = bagi(mtd * 100, sd), i = tgls.indexOf(S.hari), rit = jml(pr.filter(r => r.material === m), 'ritase'), th = m === 'Overburden' ? d.tahun.ob : d.tahun.batubara;
+    const lalu = i > 0 ? vol(bln.filter(r => r.tanggal === tgls[i - 1]), m) : 0, beda = lalu && (v - lalu) / lalu * 100;
+    return `<div class="capai"><h2>${nama}</h2><p class="besar">${angka(v)} <small>${sat}</small></p>
+      ${t ? `<div class="rel" data-tip="${nama} bulan berjalan|${angka(mtd)} ${sat}|Seharusnya ${angka(sd)} ${sat}|Target sebulan ${angka(t)} ${sat}"><i style="width:${Math.min(100, mtd / t * 100)}%;background:${WARNA[k]}"></i><em style="left:${n / hari * 100}%"></em></div><p><b class="${p >= 100 ? 'baik' : p >= 90 ? 'awas' : 'buruk'}">${angka(p, 1)}% dari rencana s.d. ${sampaiTgl}</b> Target sebulan ${angka(t)}</p>` : `<div class="garis" style="background:${WARNA[k]}"></div>`}
+      <p>${angka(rit)} ritase, rata-rata ${angka(bagi(v, rit), 1)} ${sat}/rit. ${S.hari ? `${lalu ? `${beda >= 0 ? 'Naik' : 'Turun'} ${angka(Math.abs(beda), 1)}% dari hari sebelumnya.` : ''} Rata-rata bulan ini ${angka(rata)} ${sat}/hari.` : `Rata-rata ${angka(rata)} ${sat}/hari dari ${tgls.length} hari.`}</p>
+      <p class="ket">${S.hari ? `Bulan berjalan ${angka(mtd)} ${sat}. ` : ''}${S.pit ? '' : `Tahun berjalan ${angka(th)} ${sat}.`}</p></div>`;
+  };
+  const seri = m => Array.from({ length: hari }, (_, i) => { const t = `${S.bulan}-${String(i + 1).padStart(2, '0')}`; return { x: i + 1, id: t, redup: S.hari && S.hari !== t, nama: tgl(t), v: vol(bln.filter(r => r.tanggal === t), m) }; });
+  const pits = Object.entries(kelompok(pr, 'pit')).map(([p, a]) => { const o = vol(a, 'Overburden'), t = tg.find(x => x.pit === p); return { pit: p, ob: o, sr: bagi(o, vol(a, 'Batubara')), rencana: t && bagi(t.target_ob, t.target_batubara) }; });
+  const milik = kontraktorDari(), model = Object.fromEntries(S.master.Unit.map(u => [u.kode, u.model])), ha = hr(d.Hauling), so = hr(d.Solar), cu = hr(d.Cuaca).filter(r => !S.pit || r.pit === S.pit), al = hr(d.JamAlat);
+  const urut = a => a.sort((x, y) => y.ob + y.cg * 3 - x.ob - x.cg * 3);
+  const kon = urut(rekapMaterial(ha, r => milik(r.unit))).map(k => ({ ...k, ket: `${new Set(k.x.map(r => r.unit)).size} unit DT` }));
+  const dig = urut(rekapMaterial(pr, r => r.excavator || 'Tidak tercatat')).map(k => ({ ...k, ket: model[k.n] || '' }));
+  const liter = jml(so, 'liter'), hariSolar = new Set(d.Solar.map(r => r.tanggal)).size, rataSolar = bagi(jml(d.Solar, 'liter'), hariSolar);
+  const boros = Object.entries(kelompok(so, r => milik(r.unit))).map(([k, a]) => [k, jml(a, 'liter')]).sort((a, b) => b[1] - a[1]).slice(0, 5), jenisUnit = Object.fromEntries(S.master.Unit.map(u => [u.kode, u.jenis])), nHari = S.hari ? 1 : tgls.length, siapJenis = ['Excavator', 'Dump Truck', 'Dozer', 'Grader', 'Compactor'].map(j => [j, al.filter(r => jenisUnit[r.unit] === j)]).filter(x => x[1].length).map(([j, a]) => [j, hitungAlat(a, nHari)]), stok = jml(d.saldo, 'saldo');
+  const kpl = d.kapal.filter(k => k.aktif === 'Ya' && k.terisi > 0 && k.muatan).sort((a, b) => a.terisi / a.muatan - b.terisi / b.muatan);
+  const g = (m, k, sat) => grafikHarian(seri(m), (k === 'ob' ? tOb : tCg) / hari, WARNA[k], sat, $('.g', w).clientWidth);
+  w.innerHTML = `<section class="dua capaian">${capai('Overburden', 'Overburden', tOb, 'BCM', 'ob')}${capai('Batubara', 'Batubara', tCg, 'ton', 'cg')}</section>
+    <section class="dua lebar"><div class="panel"><h2>Overburden per hari</h2><div class="g"></div><h2>Batubara per hari</h2><div class="g"></div><p class="legenda">${tOb || tCg ? '<i></i>Target rata-rata per hari. ' : ''}Klik batang untuk melihat satu tanggal.</p></div>
+    <div class="panel"><h2>Stripping ratio</h2><p class="ket">Tebal lapisan = OB yang dikupas untuk 1 ton batubara.</p>${penampang(pits)}<dl><dt>SR bulan berjalan</dt><dd>${angka(bagi(vol(sdIni, 'Overburden'), vol(sdIni, 'Batubara')), 2)}</dd>${S.pit ? '' : `<dt>SR tahun berjalan</dt><dd>${angka(bagi(d.tahun.ob, d.tahun.batubara), 2)}</dd>`}</dl></div></section>
+    <section class="dua"><div class="panel gulung"><h2>Kontraktor hauling</h2>${kon.length ? tabelBatang(['Kontraktor', 'OB (BCM)', 'Batubara (ton)'], kon) : '<p class="ket">Belum ada data hauling.</p>'}</div>
+    <div class="panel gulung"><h2>Alat gali</h2>${tabelBatang(['Digger', 'OB (BCM)', 'Batubara (ton)'], dig)}</div></section>
+    <section class="tiga"><div class="panel"><h2>Batubara di stockpile</h2><dl>${d.saldo.filter(s => s.aktif === 'Ya' || s.saldo).map(s => `<dt>${esc(s.stockpile)}</dt><dd class="${s.saldo < 0 ? 'buruk' : ''}">${angka(s.saldo)} ton</dd>`).join('')}<dt>Jumlah</dt><dd>${angka(stok)} ton</dd></dl>
+      ${kpl.length ? `<h2 class="jarak">Muatan kapal</h2>${kpl.map(k => { const p = k.terisi / k.muatan * 100; return `<div class="kapal"><p><b>${esc(k.nama)}</b><span>${angka(p, 1)}%</span></p><div class="rel"><i style="width:${Math.min(100, p)}%;background:${WARNA.cg}"></i></div><small>${angka(k.terisi)} dari ${angka(k.muatan)} ton${k.muatan - k.terisi >= 1 ? `, sisa ${angka(k.muatan - k.terisi)}` : ', selesai'}</small></div>`; }).join('')}` : ''}</div>
+    <div class="panel"><h2>Solar</h2><dl><dt>Pemakaian</dt><dd>${angka(liter)} L</dd><dt>Stok<small>cukup ${angka(bagi(d.stokSolar, rataSolar), 1)} hari pada pemakaian rata-rata</small></dt><dd class="${d.stokSolar < 0 ? 'buruk' : ''}">${angka(d.stokSolar)} L</dd><dt>Solar semua unit per BCM OB</dt><dd>${angka(bagi(liter, vol(hr(d.Produksi), 'Overburden')), 2)} L</dd></dl><h2 class="jarak">Per lokasi</h2><dl>${Object.entries(kelompok(so, r => r.lokasi || 'Tidak diisi')).map(([k, a]) => [k, jml(a, 'liter')]).sort((a, b) => b[1] - a[1]).map(([k, l]) => `<dt>${esc(k)}</dt><dd>${angka(l)} L</dd>`).join('')}</dl><h2 class="jarak">Kontraktor pemakai terbesar</h2><dl>${boros.map(([k, l]) => `<dt>${esc(k)}</dt><dd>${angka(l)} L</dd>`).join('')}</dl></div>
+    <div class="panel"><h2>Cuaca</h2><dl><dt>Hujan</dt><dd>${angka(jml(cu, 'hujan'), 1)} jam</dd><dt>Slippery</dt><dd>${angka(jml(cu, 'slippery'), 1)} jam</dd><dt>Curah hujan</dt><dd>${angka(jml(cu, 'curah'), 1)} mm</dd></dl><h2 class="jarak">Kesiapan alat</h2>${al.length ? `<table class="padat"><thead><tr><th>Jenis</th><th class="n">PA</th><th class="n">UA</th></tr></thead><tbody>${siapJenis.map(([j, h]) => `<tr><td><b>${j}</b><small>${h.n} unit tercatat</small></td><td class="n">${angka(h.pa, 1)}%</td><td class="n">${angka(h.ua, 1)}%</td></tr>`).join('')}</tbody></table>` : '<p class="ket">PA dan UA muncul setelah jam alat (HM) diisi.</p>'}</div></section>`;
+  const [a, b] = $$('.g', w); a.innerHTML = g('Overburden', 'ob', 'BCM'); b.innerHTML = g('Batubara', 'cg', 'ton');
+  $$('.sentuh', w).forEach(e => e.onclick = () => S.pilihHari(e.dataset.id));
+}
+let jamUkur; addEventListener('resize', () => { clearTimeout(jamUkur); jamUkur = setTimeout(() => S.hal === 'dasbor' && S.ulang?.(), 200); });
+
+/* ---------- Tabel data ---------- */
+const saringTgl = () => `<label>Dari<input type="date" id="dari" value="${S.dari}"></label><label>Sampai<input type="date" id="sampai" value="${S.sampai}"></label>`;
+function pasangTgl(ambil) {
+  ['dari', 'sampai'].forEach(k => $('#' + k).onchange = e => { if (!e.target.value) return; S[k] = e.target.value; if (S.dari > S.sampai) return info('Tanggal awal melewati tanggal akhir.', true); ambil(); });
+}
+async function halTabel(t) {
+  const s = SKEMA[t];
+  $('#isi').innerHTML = `<div class="judul"><div><h1>${s.judul}</h1><p>${s.ket}</p></div>${bisaTulis(t) ? `<button class="utama" id="baru">Tambah ${s.satu}</button>` : ''}</div>
+    <div class="saring">${s.master ? '' : saringTgl()}<label>Cari<input type="search" id="cari" placeholder="Unit, pit, catatan"></label><button id="csv">Unduh CSV</button></div><div id="saldo"></div><div id="badan"></div>`;
+  S.data = [];
+  const ambil = async () => {
+    if (s.master) S.data = S.master[t];
+    else { const h = await muat($('#badan'), () => api('rentang', { dari: S.dari, sampai: S.sampai, tabel: [t], saldo: t === 'MutasiStok' })); if (!h) return; S.data = h[t]; if (h.saldo) $('#saldo').innerHTML = `<p class="saldo">Saldo per ${tgl(S.sampai)}: ${h.saldo.map(x => `${esc(x.stockpile)} <b>${angka(x.saldo)} ton</b>`).join(', ')}</p>`; }
+    gambarTabel(t);
+  };
+  S.muatUlang = ambil;
+  if (!s.master) pasangTgl(ambil);
+  $('#cari').oninput = e => { S.cari = e.target.value; S.batas = 100; gambarTabel(t); };
+  $('#csv').onclick = () => unduhCsv(t, s.f.map(f => f.l), terpilih(t).map(r => s.f.map(f => r[f.n])));
+  if ($('#baru')) $('#baru').onclick = () => formData(t);
+  await ambil();
+}
+function terpilih(t) {
+  const q = S.cari.trim().toLowerCase(), u = SKEMA[t].f[0].n, turun = !SKEMA[t].kunci;
+  return S.data.filter(r => !q || SKEMA[t].f.some(f => String(r[f.n] ?? '').toLowerCase().includes(q)))
+    .sort((a, b) => (turun ? -1 : 1) * String(a[u]).localeCompare(String(b[u]), 'id', { numeric: true }));
+}
+const satuanVol = r => r.material === 'Batubara' ? 'ton' : 'BCM';
+function selTabel(f, r) {
+  const v = r[f.n];
+  if (v === '' || v === undefined || v === null) return '';
+  if (f.t === 'tanggal' || f.t === 'bulan') return tgl(v);
+  if (f.polos) return v;
+  if (f.t === 'angka') return angka(v, f.n === 'muatan' ? 1 : 3) + (f.n === 'volume' ? ' ' + satuanVol(r) : '');
+  return esc(v);
+}
+function gambarTabel(t) {
+  const s = SKEMA[t], a = terpilih(t), w = $('#badan'); if (!w || S.hal !== t) return;
+  if (!a.length) { w.innerHTML = `<div class="kosong-hal"><p>${S.cari ? 'Tidak ada data yang cocok dengan pencarian.' : `Belum ada data ${s.satu}${s.master ? '' : ' pada rentang ini'}.`}</p></div>`; return; }
+  const k = f => f.t === 'angka' ? ' class="n"' : '', tulis = bisaTulis(t);
+  const kaki = s.f.some(f => f.jumlah) ? `<tfoot><tr>${s.f.map((f, i) => `<td${k(f)}>${i === 0 ? 'Jumlah' : f.jumlah ? angka(jml(a, f.n), 1) : ''}</td>`).join('')}${tulis ? '<td></td>' : ''}</tr></tfoot>` : '';
+  w.innerHTML = `<div class="gulir" tabindex="0" role="region" aria-label="${s.judul}"><table><thead><tr>${s.f.map(f => `<th${k(f)}>${f.l}</th>`).join('')}${tulis ? '<th><span class="sr">Aksi</span></th>' : ''}</tr></thead>
+    <tbody>${a.slice(0, S.batas).map(r => `<tr>${s.f.map(f => `<td${k(f)}>${selTabel(f, r)}</td>`).join('')}${tulis ? `<td class="aksi">${bisaUbah(t, r) ? `<button data-u="${esc(r.id)}">Ubah</button><button data-h="${esc(r.id)}">Hapus</button>` : ''}</td>` : ''}</tr>`).join('')}</tbody>${kaki}</table></div>
+    <p class="ket">${angka(Math.min(S.batas, a.length))} dari ${angka(a.length)} baris ${a.length > S.batas ? '<button id="lagi">Tampilkan lagi</button>' : ''}</p>`;
+  if ($('#lagi')) $('#lagi').onclick = () => { S.batas += 200; gambarTabel(t); };
+  $$('[data-u]', w).forEach(b => b.onclick = () => formData(t, S.data.find(r => r.id === b.dataset.u)));
+  $$('[data-h]', w).forEach(b => b.onclick = () => tanyaHapus(t, S.data.find(r => r.id === b.dataset.h)));
+}
+function unduhCsv(nama, kepala, baris) {
+  const c = v => { if (typeof v === 'number') return String(v).replace('.', ','); let x = String(v ?? ''); if (/^[=+\-@\t\r]/.test(x)) x = "'" + x; return /[";\n\r]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
+  const u = URL.createObjectURL(new Blob(['\ufeff' + [kepala, ...baris].map(b => b.map(c).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = u; a.download = `${nama}_${hariIni()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000);
+}
+
+/* ---------- Formulir ---------- */
+function bukaDialog(html) { const d = $('#dialog'); d.innerHTML = html; if (!d.open) d.showModal(); $$('[data-tutup]', d).forEach(b => b.onclick = () => d.close()); return $('form', d); }
+function kontrol(f, v) {
+  const a = `name="${f.n}" ${f.w ? 'required' : ''}`;
+  if (f.t === 'pilihan' || f.t === 'ref') {
+    const o = f.t === 'pilihan' ? f.o : S.master[f.r].filter(m => (m.aktif === 'Ya' && (!f.jenis || m.jenis === f.jenis)) || m[SKEMA[f.r].kunci] === v).map(m => m[SKEMA[f.r].kunci]).sort();
+    return `<select ${a}><option value="">Pilih</option>${o.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
+  }
+  if (f.t === 'angka') return `<input type="number" inputmode="decimal" step="${f.bulat ? 1 : 'any'}" ${f.min !== undefined ? `min="${f.min}"` : ''} ${f.max ? `max="${f.max}"` : ''} value="${esc(v)}" ${a}>`;
+  return `<input type="${{ tanggal: 'date', bulan: 'month' }[f.t] || 'text'}" ${f.t === 'tanggal' ? `max="${hariIni()}"` : ''} maxlength="500" value="${esc(v)}" ${a}>`;
+}
+function formData(t, lama, bawa = {}) {
+  const s = SKEMA[t], id = lama ? lama.id : idBaru(), awal = lama || { tanggal: hariIni(), bulan: hariIni().slice(0, 7), aktif: 'Ya', ...(t === 'JamAlat' ? { breakdown: 0 } : {}), ...bawa };
+  const kosong = s.f.find(f => f.t === 'ref' && f.w && !S.master[f.r].some(m => m.aktif === 'Ya' && (!f.jenis || m.jenis === f.jenis)));
+  if (kosong && !lama) return info(`Isi dulu data ${SKEMA[kosong.r].judul.toLowerCase()}${kosong.jenis ? ' jenis ' + kosong.jenis : ''} di Pengaturan.`, true);
+  const f = bukaDialog(`<form><h2>${lama ? 'Ubah' : 'Tambah'} ${s.satu}</h2><div class="isian">${s.f.filter(x => !x.hitung).map(x => `<label class="${x.panjang ? 'panjang' : ''}"><span>${x.l}${x.w ? '' : ' <small>(opsional)</small>'}</span>${kontrol(x, awal[x.n] ?? '')}${x.bantu ? `<small>${x.bantu}</small>` : ''}</label>`).join('')}</div>
+    <p class="hasil" aria-live="polite"></p><p class="salah-teks" role="alert"></p><div class="kaki"><button type="button" data-tutup>Batal</button>${lama ? '' : '<button name="lagi" value="1">Simpan dan tambah lagi</button>'}<button class="utama">Simpan</button></div></form>`);
+  const nilai = k => f.elements[k].value === '' ? NaN : Number(f.elements[k].value);
+  const hitung = () => {
+    let p = '';
+    if (t === 'Produksi' || t === 'Hauling') { const v = nilai('volume') / nilai('ritase'); if (isFinite(v)) p = `Rata-rata ${angka(v, 1)} ${satuanVol({ material: f.elements.material.value })} per rit`; }
+    if (t === 'JamAlat') { const v = nilai('hm_akhir') - nilai('hm_awal'); if (isFinite(v)) p = `Jam kerja: ${angka(v, 1)} jam, standby ${angka(Math.max(0, 12 - v - (nilai('breakdown') || 0)), 1)} jam`; }
+    $('.hasil', f).textContent = p;
+  };
+  f.oninput = hitung; hitung();
+  if (t === 'JamAlat' && !lama) f.elements.unit.onchange = e => { const h = S.data.filter(r => r.unit === e.target.value).map(r => r.hm_akhir); if (h.length) { f.elements.hm_awal.value = Math.max(...h); hitung(); } };
+  f.onsubmit = async e => {
+    e.preventDefault(); const lagi = e.submitter?.name === 'lagi', tb = $$('.kaki button', f), d = { id, diubah: lama?.diubah };
+    s.f.forEach(x => { if (!x.hitung) { const v = f.elements[x.n].value.trim(); d[x.n] = x.t === 'angka' && v !== '' ? Number(v) : v; } });
+    $('.salah-teks', f).textContent = ''; tb.forEach(b => b.disabled = true); f.classList.add('sibuk');
+    try {
+      const r = await api('simpan', { tabel: t, data: d, baru: !lama });
+      const daftar = s.master ? S.master[t] : S.data, i = daftar.findIndex(x => x.id === r.id);
+      const masuk = s.master || (r.tanggal >= S.dari && r.tanggal <= S.sampai);
+      if (i >= 0) masuk ? daftar[i] = r : daftar.splice(i, 1); else if (masuk) daftar.push(r);
+      info(lama ? 'Perubahan disimpan' : 'Data disimpan');
+      if (t === 'MutasiStok') S.muatUlang(); else gambarTabel(t);
+      if (lagi) formData(t, null, Object.fromEntries(s.f.filter(x => x.ulang).map(x => [x.n, r[x.n]]))); else $('#dialog').close();
+    } catch (x) { if (x.kode === 'SESI') return tangani(x); $('.salah-teks', f).textContent = x.message; tb.forEach(b => b.disabled = false); f.classList.remove('sibuk'); }
+  };
+}
+function tanyaHapus(t, r) {
+  const s = SKEMA[t], f = bukaDialog(`<form><h2>Hapus ${s.satu} ini?</h2><p>${s.f.slice(0, 5).map(x => selTabel(x, r)).filter(Boolean).join(', ')}</p><p class="ket">Data hilang dari tabel dan laporan.</p><p class="salah-teks" role="alert"></p><div class="kaki"><button type="button" data-tutup>Batal</button><button class="bahaya">Hapus</button></div></form>`);
+  f.onsubmit = async e => {
+    e.preventDefault(); $('.bahaya', f).disabled = true;
+    try {
+      await api('hapus', { tabel: t, id: r.id });
+      const a = SKEMA[t].master ? S.master[t] : S.data, i = a.findIndex(x => x.id === r.id); if (i >= 0) a.splice(i, 1);
+      $('#dialog').close(); info('Data dihapus'); if (t === 'MutasiStok') S.muatUlang(); else gambarTabel(t);
+    } catch (x) { if (x.kode === 'SESI') return tangani(x); $('.salah-teks', f).textContent = x.message; $('.bahaya', f).disabled = false; }
+  };
+}
+
+/* ---------- Barging ---------- */
+const tongkangBaku = s => String(s || 'Tidak diisi').replace(/\b(TB|BG)\.?\s+/g, '').trim();
+async function halBarging() {
+  $('#isi').innerHTML = `<div class="judul"><div><h1>Barging</h1><p>Pemuatan batubara dari stockpile ke tongkang dan kapal.</p></div></div><div class="saring">${saringTgl()}<label>Stockpile<select id="fs"></select></label><label>Kapal<select id="fk"></select></label><label>Tongkang<select id="ft"></select></label><button id="csv">Unduh CSV</button></div><div id="badan"></div>`;
+  let d, muatan = [];
+  const f = { fs: '', fk: '', ft: '' };
+  const isiPilihan = () => [['fs', 'stockpile'], ['fk', 'kapal'], ['ft', 'tb']].forEach(([id, k]) => { const o = [...new Set(muatan.map(r => r[k]).filter(Boolean))].sort(); if (!o.includes(f[id])) f[id] = ''; $('#' + id).innerHTML = `<option value="">Semua</option>${o.map(x => `<option ${x === f[id] ? 'selected' : ''}>${esc(x)}</option>`).join('')}`; });
+  const gambar = () => {
+    const w = $('#badan'), a = muatan.filter(r => (!f.fs || r.stockpile === f.fs) && (!f.fk || r.kapal === f.fk) && (!f.ft || r.tb === f.ft));
+    if (!a.length) { w.innerHTML = '<div class="kosong-hal"><p>Belum ada pemuatan tongkang pada rentang ini.</p></div>'; return; }
+    const total = jml(a, 'tonase'), awal = a[0].tanggal, hari = Math.round((new Date(a.at(-1).tanggal) - new Date(awal)) / 864e5) + 1, sp = Object.entries(kelompok(a, 'stockpile')).sort(), tb = Object.entries(kelompok(a, 'tb')).map(([n, x]) => [n, x.length, jml(x, 'tonase')]).sort((x, y) => y[2] - x[2]);
+    const kpl = d.kapal.filter(k => muatan.some(r => r.kapal === k.nama) && (!f.fk || k.nama === f.fk)).sort((x, y) => muatan.findIndex(r => r.kapal === x.nama) - muatan.findIndex(r => r.kapal === y.nama));
+    const seri = []; for (const t = new Date(S.dari + 'T00:00:00'); isoLokal(t) <= S.sampai && seri.length < 62; t.setDate(t.getDate() + 1)) { const i = isoLokal(t); seri.push({ x: t.getDate(), id: i, nama: tgl(i), v: jml(a.filter(r => r.tanggal === i), 'tonase') }); }
+    w.innerHTML = `<section class="kapal2">${kpl.map(k => { const x = muatan.filter(r => r.kapal === k.nama), p = bagi(k.terisi * 100, k.muatan), s = Object.entries(kelompok(x, 'stockpile')).map(([n, y]) => `${n} ${angka(jml(y, 'tonase'))} ton`).join(', ');
+      return `<div class="panel"><h2>${esc(k.nama)}</h2><div class="lambung"><i style="width:${Math.min(100, p || 0)}%"></i></div><p><b>${k.muatan ? angka(p, 1) + '% terisi' : 'Rencana muatan belum diisi'}</b> ${angka(k.terisi)}${k.muatan ? ' dari ' + angka(k.muatan) : ''} ton</p><p class="ket">${x.length} tongkang pada rentang ini (${esc(s)}).${k.muatan ? k.muatan - k.terisi >= 1 ? ` Sisa ${angka(k.muatan - k.terisi)} ton.` : ' Selesai muat.' : ''}</p></div>`; }).join('')}</section>
+      <section class="dua lebar"><div class="panel"><h2>Barging per hari</h2><div class="g"></div></div><div class="panel"><h2>Ringkasan</h2><dl><dt>Total barging</dt><dd>${angka(total)} ton</dd>${sp.length > 1 ? sp.map(([n, x]) => `<dt>${esc(n)}</dt><dd>${angka(jml(x, 'tonase'))} ton</dd>`).join('') : ''}<dt>Tongkang</dt><dd>${a.length}</dd><dt>Rata-rata per tongkang</dt><dd>${angka(total / a.length)} ton</dd><dt>Laju pemuatan<small>dari pemuatan pertama sampai terakhir, ${hari} hari</small></dt><dd>${angka(total / hari)} ton/hari</dd></dl></div></section>
+      <section class="lap"><h2>Per tongkang</h2><div class="gulir"><table><thead><tr><th>Tongkang</th><th class="n">Pemuatan</th><th class="n">Tonase</th><th class="n">Porsi</th></tr></thead><tbody>${tb.map(([n, c, v]) => `<tr><td>${esc(n)}</td><td class="n">${c}</td><td class="n">${angka(v, 1)}</td><td class="n">${angka(v / total * 100, 1)}%</td></tr>`).join('')}</tbody></table></div></section>
+      <section class="lap"><h2>Rincian pemuatan</h2><div class="gulir"><table><thead><tr><th>Tanggal</th><th>Tongkang</th><th>Kapal</th><th>Stockpile</th><th class="n">Tonase</th><th class="n">Kumulatif kapal</th><th class="n">Terisi</th></tr></thead><tbody>${a.map(r => `<tr><td>${tgl(r.tanggal)}</td><td>${esc(r.asal_tujuan)}</td><td>${esc(r.kapal)}</td><td>${esc(r.stockpile)}</td><td class="n">${angka(r.tonase, 1)}</td><td class="n">${r.kapal ? angka(r.kum, 1) : ''}</td><td class="n">${r.persen ? angka(r.persen, 1) + '%' : ''}</td></tr>`).join('')}</tbody><tfoot><tr><td>Jumlah</td><td></td><td></td><td></td><td class="n">${angka(total, 1)}</td><td></td><td></td></tr></tfoot></table></div></section>`;
+    $('.g', w).innerHTML = grafikHarian(seri, 0, WARNA.cg, 'ton', $('.g', w).clientWidth);
+  };
+  const ambil = async () => {
+    d = await muat($('#badan'), () => api('rentang', { dari: S.dari, sampai: S.sampai, tabel: ['MutasiStok'], ringkas: true, saldo: true })); if (!d) return;
+    muatan = d.MutasiStok.filter(r => r.arah === 'Keluar').map(r => ({ ...r, tb: tongkangBaku(r.asal_tujuan) })).sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+    // Kumulatif dimulai dari muatan sebelum rentang ini.
+    d.kapal.forEach(k => { const x = muatan.filter(r => r.kapal === k.nama); let n = k.terisi - jml(x, 'tonase'); x.forEach(r => { n += r.tonase; r.kum = n; r.persen = bagi(n * 100, k.muatan); }); });
+    isiPilihan(); gambar();
+  };
+  Object.keys(f).forEach(k => $('#' + k).onchange = e => { f[k] = e.target.value; gambar(); });
+  $('#csv').onclick = () => unduhCsv('barging', ['Tanggal', 'Tongkang', 'Kapal', 'Stockpile', 'Tonase', 'Kumulatif kapal'], muatan.map(r => [r.tanggal, r.asal_tujuan, r.kapal, r.stockpile, r.tonase, Math.round((r.kum || 0) * 1000) / 1000]));
+  pasangTgl(ambil); await ambil();
+}
+
+/* ---------- Coal getting ---------- */
+const JAM = Array.from({ length: 24 }, (_, i) => (i + 7) % 24), menit = s => { const m = /^(\d\d):(\d\d)$/.exec(s || ''); return m ? +m[1] * 60 + +m[2] : null; };
+async function halCoal() {
+  const milik = kontraktorDari(), f = { fk: '', fh: '' };
+  $('#isi').innerHTML = `<div class="judul"><div><h1>Coal getting</h1><p>Ritase batubara dari timbangan. Siang 07–17, malam 19–05.</p></div></div><div class="saring">${saringTgl()}<label>Kontraktor<select id="fk"></select></label><label>Shift<select id="fh"><option value="">Semua</option>${SHIFT.map(x => `<option>${x}</option>`).join('')}</select></label></div><div id="badan"></div>`;
+  let trip = [];
+  const gambar = () => {
+    const w = $('#badan'), a = trip.filter(r => (!f.fk || r.k === f.fk) && (!f.fh || r.shift === f.fh));
+    if (!a.length) { w.innerHTML = `<div class="kosong-hal"><p>Belum ada ritase timbangan pada rentang ini.</p>${S.user.peran === 'Admin' ? '<a class="tombol utama" href="#unggah">Unggah Excel</a>' : ''}</div>`; return; }
+    const hari = new Set(a.map(r => r.tanggal)).size, ton = jml(a, 'netto') / 1000, jam = hari * (f.fh ? 11 : 22), jamMasuk = r => { const m = menit(r.masuk); return m === null ? null : Math.floor(m / 60); }, tanpa = a.filter(r => jamMasuk(r) === null).length,
+      // Memakai jam masuk timbangan. Kolom jam di file adalah urutan ritase, bukan waktu sebenarnya.
+      perJam = JAM.filter(j => !f.fh || (j >= 6 && j <= 18) === (f.fh === 'Siang')).map(j => ({ x: String(j).padStart(2, '0'), id: '', nama: `Pukul ${String(j).padStart(2, '0')}:00`, v: jml(a.filter(r => jamMasuk(r) === j), 'netto') / 1000 / hari })), puncak = perJam.reduce((m, x) => x.v > m.v ? x : m);
+    const lama = x => { const d = x.map(r => { const p = menit(r.masuk), q = menit(r.keluar); return p === null || q === null ? null : (q - p + 1440) % 1440; }).filter(v => v !== null && v <= 180); return bagi(d.reduce((n, v) => n + v, 0), d.length); };
+    const baris = (k, nama) => Object.entries(kelompok(a, k)).map(([n, x]) => ({ n, rit: x.length, s: x.filter(r => r.shift === 'Siang').length, ton: jml(x, 'netto') / 1000, min: Math.min(...x.map(r => r.netto)) / 1000, max: Math.max(...x.map(r => r.netto)) / 1000, lama: lama(x), ket: nama ? nama(n) : '' })).sort((p, q) => q.ton - p.ton);
+    const tabel = (j, h, b) => `<section class="lap"><h2>${j}</h2><div class="gulir"><table><thead><tr><th>${h}</th><th class="n">Rit siang</th><th class="n">Rit malam</th><th class="n">Tonase</th><th class="n">Porsi</th><th class="n">Rata-rata/rit</th><th class="n">Teringan</th><th class="n">Terberat</th><th class="n">Menit masuk–keluar</th></tr></thead><tbody>${b.map(r => `<tr><td>${esc(r.n)}${r.ket ? ` <small>${esc(r.ket)}</small>` : ''}</td><td class="n">${angka(r.s)}</td><td class="n">${angka(r.rit - r.s)}</td><td class="n">${angka(r.ton, 1)}</td><td class="n">${angka(r.ton / ton * 100, 1)}%</td><td class="n">${angka(r.ton / r.rit, 1)}</td><td class="n">${angka(r.min, 1)}</td><td class="n">${angka(r.max, 1)}</td><td class="n">${angka(r.lama, 0)}</td></tr>`).join('')}</tbody></table></div></section>`;
+    w.innerHTML = `<section class="dua lebar"><div class="panel"><h2>Rata-rata tonase per jam</h2><div class="g"></div><p class="legenda">Rata-rata per hari dari ${hari} hari, menurut jam masuk timbangan.${tanpa ? ` ${tanpa} ritase tanpa jam masuk tidak ikut di grafik.` : ''}</p>${hari > 1 ? '<h2 class="jarak">Tonase per hari</h2><div class="g"></div>' : ''}</div>
+      <div class="panel"><h2>Ringkasan</h2><dl><dt>Batubara</dt><dd>${angka(ton)} ton</dd><dt>Ritase</dt><dd>${angka(a.length)}</dd><dt>Rata-rata per rit</dt><dd>${angka(ton / a.length, 1)} ton</dd><dt>Unit DT</dt><dd>${new Set(a.map(r => r.unit)).size}</dd><dt>Tonase per jam kerja<small>${angka(jam)} jam kerja</small></dt><dd>${angka(ton / jam)} ton</dd>${f.fh ? '' : SHIFT.map(x => { const y = a.filter(r => r.shift === x), t = jml(y, 'netto') / 1000; return `<dt>Shift ${x.toLowerCase()}<small>${angka(y.length)} ritase, ${new Set(y.map(r => r.unit)).size} unit, ${angka(t / hari / 11)} ton/jam</small></dt><dd>${angka(t)} ton</dd>`; }).join('')}<dt>Jam puncak</dt><dd>${puncak.x}:00, ${angka(puncak.v)} ton</dd></dl></div></section>`
+      + tabel('Kontraktor', 'Kontraktor', baris('k')) + tabel('Digger', 'Digger', baris(r => r.digger || 'Tidak tercatat')) + tabel('Unit dump truck', 'Unit', baris('unit', milik));
+    const [g1, g2] = $$('.g', w); g1.innerHTML = grafikHarian(perJam, 0, WARNA.cg, 'ton', g1.clientWidth);
+    if (g2) { const seri = []; for (const t = new Date(S.dari + 'T00:00:00'); isoLokal(t) <= S.sampai && seri.length < 62; t.setDate(t.getDate() + 1)) { const i = isoLokal(t); seri.push({ x: t.getDate(), id: i, nama: tgl(i), v: jml(a.filter(r => r.tanggal === i), 'netto') / 1000 }); } g2.innerHTML = grafikHarian(seri, 0, WARNA.cg, 'ton', g2.clientWidth); }
+  };
+  const ambil = async () => {
+    const d = await muat($('#badan'), () => api('rentang', { dari: S.dari, sampai: S.sampai, tabel: ['Timbangan'], ringkas: true })); if (!d) return;
+    trip = d.Timbangan.map(r => ({ ...r, k: milik(r.unit) }));
+    const o = [...new Set(trip.map(r => r.k))].sort(); if (!o.includes(f.fk)) f.fk = ''; $('#fk').innerHTML = `<option value="">Semua</option>${o.map(x => `<option ${x === f.fk ? 'selected' : ''}>${esc(x)}</option>`).join('')}`; gambar();
+  };
+  Object.keys(f).forEach(k => $('#' + k).onchange = e => { f[k] = e.target.value; gambar(); });
+  pasangTgl(ambil); await ambil();
+}
+
+/* ---------- Unggah Excel ---------- */
+const muatPustaka = () => window.XLSX ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('Pembaca Excel gagal dimuat. Periksa internet, lalu coba lagi.')); document.head.append(s); });
+const HARIAN = ['Produksi', 'Hauling', 'Timbangan', 'MutasiStok', 'MasukSolar', 'Cuaca', 'JamAlat'];
+const UKURAN = [['OB (BCM)', 'Produksi', r => r.material === 'Overburden' ? r.volume : 0, 1], ['Batubara (ton)', 'Produksi', r => r.material === 'Batubara' ? r.volume : 0, 1], ['Rit OB', 'Hauling', r => r.material === 'Overburden' ? r.ritase : 0, 0], ['Rit batubara', 'Hauling', r => r.material === 'Batubara' ? r.ritase : 0, 0], ['Ton hauling', 'Hauling', r => r.material === 'Batubara' ? r.volume : 0, 1], ['Rit timbangan', 'Timbangan', () => 1, 0], ['Bruto (ton)', 'Timbangan', r => r.bruto / 1000, 1], ['Barging (ton)', 'MutasiStok', r => r.arah === 'Keluar' ? r.tonase : 0, 1], ['Masuk stok (ton)', 'MutasiStok', r => r.arah === 'Masuk' ? r.tonase : 0, 1], ['Curah (mm)', 'Cuaca', r => r.curah || 0, 1], ['HM (jam)', 'JamAlat', r => r.jam_kerja ?? ((r.hm_akhir || 0) - (r.hm_awal || 0)), 1], ['Breakdown (jam)', 'JamAlat', r => r.breakdown, 1], ['Solar masuk (L)', 'MasukSolar', r => r.liter, 0], ['Solar (L)', 'Solar', r => r.liter, 0]];
+async function halUnggah() {
+  const pit = S.master.Pit.filter(p => p.aktif === 'Ya');
+  $('#isi').innerHTML = `<div class="judul"><div><h1>Unggah Excel</h1><p>Pilih laporan Daily Coal &amp; OB, Fuel Consumption, dan ritase timbangan harian. Semua file boleh dipilih sekaligus. File dibaca di perangkat ini, lalu Anda memilih tanggal yang disimpan.</p></div></div>
+    <div class="saring">${pit.length > 1 ? `<label>Pit<select id="upit">${pit.map(p => `<option>${esc(p.nama)}</option>`).join('')}</select></label>` : ''}<label class="berkas">File Excel<input type="file" id="berkas" accept=".xlsx,.xlsm" multiple></label></div><div id="badan"></div>`;
+  $('#berkas').onchange = async e => {
+    const files = [...e.target.files], w = $('#badan'), no = ++S.urut, P = $('#upit')?.value || pit[0]?.nama || 'Pit Bunyu'; if (!files.length) return;
+    const tulis = t => { w.innerHTML = `<p class="muat">${esc(t)}</p>`; return new Promise(r => setTimeout(r, 20)); };
+    try {
+      await tulis('Menyiapkan pembaca Excel…'); await muatPustaka();
+      const gagal = [], hasil = [];
+      for (const [i, file] of files.entries()) {
+        await tulis(`Membaca ${file.name} (${i + 1} dari ${files.length})…`); if (no !== S.urut) return;
+        try { const h = Excel.baca(await file.arrayBuffer(), P, file.name); h.nama = file.name; hasil.push(h); } catch (x) { gagal.push(`${file.name}: ${x.message}`); }
+      }
+      await tulis('Membandingkan dengan data tersimpan…');
+      const renc = await susunRencana(hasil, P, gagal);
+      if (no === S.urut) tinjau(renc, gagal);
+    } catch (x) { if (x.kode === 'SESI') return tangani(x); w.innerHTML = `<div class="kosong-hal"><p class="salah-teks">${esc(x.message)}</p></div>`; }
+    finally { e.target.value = ''; }
+  };
+}
+// Menyusun file menjadi rencana simpan: Daily (digabung timbangan), Fuel, dan timbangan yang tanggalnya tidak ada di Daily.
+async function susunRencana(hasil, pit, gagal) {
+  const akhirkan = jenis => { const x = hasil.filter(h => h.jenis === jenis); if (x.length > 1 && jenis !== 'Timbangan') gagal.push(`${jenis}: ada ${x.length} file, yang dipakai ${x.at(-1).nama}.`); return x; };
+  const daily = akhirkan('Daily Coal & OB').at(-1), fuel = akhirkan('Fuel Consumption').at(-1), trip = {}, unit = {}, catatan = [];
+  akhirkan('Timbangan').forEach(h => { h.tanggal.forEach(t => { if (trip[t]) gagal.push(`Timbangan ${tgl(t)}: ada dua file, yang dipakai ${h.nama}.`); trip[t] = h.tabel.Timbangan; }); Object.assign(unit, h.unit); catatan.push(...h.peringatan); });
+  const kini = hariIni(), semua = [daily, fuel].filter(Boolean).flatMap(h => h.tanggal).concat(Object.keys(trip)).filter(t => t <= kini).sort();
+  if (!semua.length) return [];
+  const lama = await api('rentang', { dari: semua[0], sampai: semua.at(-1), tabel: [...HARIAN, 'Solar'], ringkas: true }), renc = [];
+  const simpanan = kelompok(lama.Timbangan, 'tanggal');
+  if (daily) {
+    // Tanggal yang file timbangannya tidak ikut diunggah memakai ritase yang sudah tersimpan.
+    const t = daily.tanggal.flatMap(x => trip[x] || (simpanan[x] || []).map(r => ({ ...r }))); daily.unit = { ...unit, ...daily.unit }; if (t.length) Excel.gabung(daily, t, pit);
+    daily.peringatan.push(...catatan); renc.push({ judul: 'Daily Coal & OB' + (t.length ? ' dan timbangan' : ''), h: daily, tabel: HARIAN });
+  }
+  const sisa = Object.keys(trip).filter(t => !daily?.tanggal.includes(t)).sort();
+  if (sisa.length) {
+    const T = sisa.flatMap(t => { const d = Object.fromEntries((simpanan[t] || []).map(r => [`${r.shift}|${r.jam}|${r.unit}|${r.bruto}`, r.digger])); return trip[t].map(r => ({ ...r, digger: d[`${r.shift}|${r.jam}|${r.unit}|${r.bruto}`] || '' })); });
+    const H = sisa.flatMap(t => Excel.rangkum(T.filter(r => r.tanggal === t), pit).Hauling);
+    renc.push({ judul: 'Timbangan', hanya: { Hauling: 'Batubara' }, tabel: ['Hauling', 'Timbangan'], h: { tanggal: sisa, tabel: { Timbangan: T, Hauling: H }, unit, kapal: {}, awal: null, peringatan: (daily ? [] : catatan).concat('Laporan Daily untuk tanggal ini belum ikut diunggah, jadi produksi per digger dan dasbor belum berubah. Unggah Daily setelahnya; ritase timbangan ini akan dipakai otomatis.') } });
+  }
+  if (fuel) renc.push({ judul: 'Fuel Consumption', h: fuel, tabel: ['Solar'] });
+  renc.forEach(r => { const d = r.h.tanggal.filter(t => t > kini); if (d.length) { r.h.peringatan.unshift(`Tanggal ${d.map(tgl).join(', ')} belum terjadi, dilewati.`); r.h.tanggal = r.h.tanggal.filter(t => t <= kini); }
+    r.uk = UKURAN.filter(u => r.tabel.includes(u[1]) && !(r.hanya && u[0] === 'Rit OB'));
+    const hit = (d, t) => r.uk.map(([, tb, f]) => (d[tb] || []).filter(x => x.tanggal === t).reduce((n, x) => n + f(x), 0));
+    r.baris = r.h.tanggal.map(t => {
+      const b = hit(r.h.tabel, t), l = hit(lama, t), beda = b.map((v, i) => Math.abs(v - l[i]) > .5);
+      // Bukan hanya total: isi tiap baris ikut dibandingkan, supaya koreksi digger atau unit juga terlihat.
+      const cek = r.tabel.map(x => { const saring = a => (a || []).filter(y => y.tanggal === t && (!r.hanya?.[x] || y.material === r.hanya[x])); return { x, n: saring(lama[x]).length, ...bandingBaris(x, saring(lama[x]), saring(r.h.tabel[x])) }; });
+      const ubah = cek.filter(c => !c.sama);
+      return { t, b, l, beda, ubah: ubah.map(c => SKEMA[c.x].judul.toLowerCase()), st: !cek.some(c => c.n) ? 'Baru' : !ubah.length ? 'Sama' : ubah.every(c => c.lengkap) ? 'Melengkapi' : 'Berbeda' };
+    }); });
+  return renc.filter(r => r.baris.length);
+}
+// sama: isi baris identik. lengkap: semua baris lama masih ada, yang baru hanya menambah baris atau mengisi kolom kosong.
+function bandingBaris(tabel, lama, baru) {
+  const kol = SKEMA[tabel].f.filter(f => !f.hitung && f.n !== 'catatan').map(f => f.n), nilai = v => typeof v === 'number' ? Math.round(v * 100) / 100 : String(v ?? ''), baris = a => a.map(r => kol.map(k => nilai(r[k])));
+  const A = baris(lama), B = baris(baru), hit = {}; B.forEach(b => { const k = b.join('|'); hit[k] = (hit[k] || 0) + 1; });
+  const sisa = A.filter(a => { const k = a.join('|'); if (!hit[k]) return true; hit[k]--; return false; });
+  const sama = !sisa.length && A.length === B.length; if (sama) return { sama, lengkap: true };
+  const calon = B.filter(b => { const k = b.join('|'); if (!hit[k]) return false; hit[k]--; return true; });
+  return { sama, lengkap: sisa.every(a => { const i = calon.findIndex(b => a.every((v, n) => v === '' || v === b[n])); if (i < 0) return false; calon.splice(i, 1); return true; }) };
+}
+function tinjau(renc, gagal) {
+  const w = $('#badan'), salah = gagal.length ? `<div class="catatan"><b>Perlu diperhatikan</b><ul>${gagal.map(p => `<li>${esc(p)}</li>`).join('')}</ul></div>` : '';
+  if (!renc.length) { w.innerHTML = salah || '<div class="kosong-hal"><p>Tidak ada data harian di file ini.</p></div>'; return; }
+  w.innerHTML = salah + renc.map((r, i) => `<section class="lap" data-r="${i}"><h2>${esc(r.judul)}</h2><p class="ket">${r.baris.length} hari, ${tgl(r.baris[0].t)} sampai ${tgl(r.baris.at(-1).t)}. Tanggal yang dicentang akan <b>menggantikan</b> data ${r.tabel.map(t => SKEMA[t].judul.toLowerCase() + (r.hanya?.[t] ? ` (${r.hanya[t].toLowerCase()} saja)` : '')).join(', ')} pada tanggal itu, termasuk yang diinput manual.</p>
+    ${r.baris.some(b => b.st === 'Berbeda') ? `<p class="periode awas">Berbeda dari data tersimpan: ${r.baris.filter(b => b.st === 'Berbeda').map(b => tgl(b.t)).join(', ')}. Centang tanggalnya untuk mengganti.</p>` : ''}
+    ${r.h.peringatan.length ? `<details class="catatan"><summary>${r.h.peringatan.length} catatan dari file ini</summary><ul>${r.h.peringatan.map(p => `<li>${esc(p)}</li>`).join('')}</ul></details>` : ''}
+    <div class="gulir"><table><thead><tr><th><label class="cek"><input type="checkbox" class="csemua"><span class="sr">Pilih semua</span></label></th><th>Tanggal</th><th>Status</th>${r.uk.map(u => `<th class="n">${u[0]}</th>`).join('')}</tr></thead><tbody>${r.baris.map(b => `<tr><td><label class="cek"><input type="checkbox" value="${b.t}" ${['Baru', 'Melengkapi'].includes(b.st) ? 'checked' : ''}><span class="sr">${tgl(b.t)}</span></label></td><td>${tgl(b.t)}</td><td><b class="${b.st === 'Berbeda' ? 'awas' : b.st === 'Sama' ? '' : 'baik'}">${b.st}</b>${b.st === 'Berbeda' ? `<small class="rinci">${b.ubah.join(', ')}</small>` : ''}</td>${b.b.map((v, k) => `<td class="n">${angka(v, r.uk[k][3])}${b.st === 'Berbeda' && b.beda[k] ? `<small class="lama">${angka(b.l[k], r.uk[k][3])}</small>` : ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`).join('')
+    + `<p class="ket">Tanggal baru, dan yang hanya melengkapi data yang masih kosong, dicentang otomatis. Untuk yang berbeda, angka yang dicoret adalah data tersimpan; centang bila ingin menggantinya. Bila tidak ada angka yang dicoret, totalnya sama tetapi rinciannya berubah, misalnya nama digger.</p><div class="kaki kiri"><button class="utama" id="simpanX"></button><span id="maju" role="status"></span></div>`;
+  const bagian = $$('[data-r]', w), pilih = b => $$('tbody input:checked', b).map(i => i.value), segar = () => { const n = new Set(bagian.flatMap(pilih)).size; $('#simpanX').textContent = `Simpan ${n} hari`; $('#simpanX').disabled = !n; bagian.forEach(b => $('.csemua', b).checked = $$('tbody input', b).every(i => i.checked)); };
+  bagian.forEach(b => { $('.csemua', b).onchange = e => { $$('tbody input', b).forEach(i => i.checked = e.target.checked); segar(); }; $$('tbody input', b).forEach(i => i.onchange = segar); }); segar();
+  $('#simpanX').onclick = async () => {
+    const rencana = bagian.map((b, i) => [renc[i], pilih(b)]), master = [], jadi = new Set(); $('#simpanX').disabled = true; $$('input', w).forEach(i => i.disabled = true);
+    try {
+      for (const [r, t] of rencana) for (let i = 0; i < t.length; i += 7) {
+        const s = t.slice(i, i + 7); $('#maju').textContent = `Menyimpan ${r.judul}, ${tgl(s[0])} sampai ${tgl(s.at(-1))}…`;
+        master.push(...(await kirimImpor(r, s)).master); s.forEach(x => jadi.add(x));
+      }
+      S.master = (await api('awal')).master;
+      const a = [...jadi].sort().at(-1); S.bulan = a.slice(0, 7); S.hari = '';
+      w.innerHTML = `<div class="kosong-hal"><p><b>${jadi.size} hari tersimpan.</b>${master.length ? ` Data baru di Pengaturan: ${esc(master.join(', '))}.` : ''}</p><a class="tombol utama" href="#dasbor">Lihat dasbor</a></div>`;
+    } catch (x) { if (x.kode === 'SESI') return tangani(x); $('#maju').innerHTML = `<span class="salah-teks">${jadi.size ? 'Sebagian sudah tersimpan. ' : ''}${esc(x.message)}</span>`; $$('input', w).forEach(i => i.disabled = false); segar(); }
+  };
+}
+function kirimImpor({ h, tabel, hanya }, s) {
+  const isi = Object.fromEntries(tabel.map(x => [x, (h.tabel[x] || []).filter(r => s.includes(r.tanggal))])), baris = Object.values(isi).flat();
+  const kode = new Set(baris.flatMap(r => [r.unit, r.excavator, r.digger]).filter(Boolean)), unit = Object.values(h.unit).filter(u => kode.has(u.kode)), nama = x => [...new Set(x.filter(Boolean))].map(n => ({ nama: n, aktif: 'Ya' }));
+  return api('impor', { tanggal: s, tabel: isi, hanya, awal: h.awal, master: {
+    Kontraktor: nama(unit.map(u => u.kontraktor)), Unit: unit.map(u => ({ ...u, aktif: 'Ya' })), Pit: nama(baris.map(r => r.pit)),
+    Kapal: nama(baris.map(r => r.kapal)).map(k => ({ ...k, muatan: h.kapal[k.nama] || '' })), Stockpile: h.awal ? Object.entries(h.awal.stockpile).map(([n, stok_awal]) => ({ nama: n, stok_awal, aktif: 'Ya' })) : [] } });
+}
+
+/* ---------- Laporan ---------- */
+async function halLaporan() {
+  $('#isi').innerHTML = `<div class="judul"><div><h1>Laporan produksi</h1><p class="cetak-saja">${esc(CONFIG.NAMA_PERUSAHAAN)}</p></div></div><div class="saring">${saringTgl()}<button id="csv">Unduh CSV</button><button id="cetak">Cetak / simpan PDF</button></div><div id="badan"></div>`;
+  let harian = [];
+  const ambil = async () => {
+    const d = await muat($('#badan'), () => api('rentang', { dari: S.dari, sampai: S.sampai, ringkas: true, saldo: true, tabel: ['Produksi', 'Hauling', 'JamAlat', 'Solar', 'Cuaca', 'MutasiStok'] })); if (!d) return;
+    const milik = kontraktorDari(), P = d.Produksi, H = d.Hauling, rt = (a, m) => jml(a.filter(r => r.material === m), 'ritase'), O = 'Overburden', B = 'Batubara', nama = (a, b) => String(a[0]).localeCompare(b[0], 'id', { numeric: true });
+    const jumlah = a => [rt(a, O), vol(a, O), rt(a, B), vol(a, B)], hp = kelompok(P, 'tanggal'), hh = kelompok(H, 'tanggal'), hs = kelompok(d.Solar, 'tanggal'), hc = kelompok(d.Cuaca, 'tanggal');
+    harian = [...new Set([...Object.keys(hp), ...Object.keys(hs)])].sort().map(t => { const j = jumlah(hp[t] || []); return [t, ...j, bagi(j[1], j[3]), jml(hc[t] || [], 'hujan'), jml(hc[t] || [], 'curah'), jml(hs[t] || [], 'liter')]; });
+    const semua = jumlah(P), kaki = ['Jumlah', ...semua, bagi(semua[1], semua[3]), jml(d.Cuaca, 'hujan'), jml(d.Cuaca, 'curah'), jml(d.Solar, 'liter')];
+    const kel = (a, k) => Object.entries(kelompok(a, k)).map(([n, x]) => [n, ...jumlah(x)]).sort((a, b) => b[2] + b[4] * 3 - a[2] - a[4] * 3), KM = ['Rit OB', 'OB (BCM)', 'Rit batubara', 'Batubara (ton)'];
+    const hariKerja = new Set([...P, ...d.JamAlat].map(r => r.tanggal)).size, ltr = kelompok(d.Solar, 'unit'), alat = Object.entries(kelompok(d.JamAlat, 'unit')).sort(nama).map(([u, a]) => { const h = hitungAlat(a, hariKerja), l = jml(ltr[u] || [], 'liter'); return [u, h.w, h.s, h.b, h.pa, h.ua, l, bagi(l, h.w)]; });
+    const stok = d.saldo.map(s => { const m = d.MutasiStok.filter(r => r.stockpile === s.stockpile), i = jml(m.filter(r => r.arah === 'Masuk'), 'tonase'), o = jml(m.filter(r => r.arah === 'Keluar'), 'tonase'); return [s.stockpile, s.saldo - i + o, i, o, s.saldo]; });
+    const solar = Object.entries(kelompok(d.Solar, r => milik(r.unit))).map(([k, a]) => [k, new Set(a.map(r => r.unit)).size, jml(a, 'liter')]).sort((a, b) => b[2] - a[2]);
+    const beda = [...new Set([...Object.keys(hp), ...Object.keys(hh)])].sort().filter(t => { const a = jumlah(hp[t] || []), b = jumlah(hh[t] || []); return a.some((v, i) => Math.abs(v - b[i]) > 1); });
+    const tabel = (j, h, b, des, kaki) => `<section class="lap"><h2>${j}</h2>${b.length ? `<div class="gulir"><table><thead><tr>${h.map((x, i) => `<th${i ? ' class="n"' : ''}>${x}</th>`).join('')}</tr></thead><tbody>${b.map(r => `<tr>${r.map((x, i) => i ? `<td class="n">${angka(x, des[i] || 0)}</td>` : `<td>${j === 'Per hari' ? tgl(x) : esc(x)}</td>`).join('')}</tr>`).join('')}</tbody>${kaki ? `<tfoot><tr>${kaki.map((x, i) => i ? `<td class="n">${angka(x, des[i] || 0)}</td>` : `<td>${x}</td>`).join('')}</tr></tfoot>` : ''}</table></div>` : '<p class="ket">Tidak ada data pada rentang ini.</p>'}</section>`;
+    $('#badan').innerHTML = `<p class="periode">Periode ${tgl(S.dari)} sampai ${tgl(S.sampai)}</p>${beda.length ? `<p class="catatan">Angka digger dan hauling belum cocok pada ${beda.map(tgl).join(', ')}. Periksa input kedua tabel.</p>` : ''}`
+      + tabel('Per hari', ['Tanggal', ...KM, 'SR', 'Hujan (jam)', 'Curah (mm)', 'Solar (L)'], harian, [0, 0, 1, 0, 2, 2, 2, 1, 0], kaki)
+      + tabel('Alat gali', ['Digger', ...KM], kel(P, r => r.excavator || 'Tidak tercatat'), [0, 0, 1, 0, 2], ['Jumlah', ...semua])
+      + tabel('Kontraktor hauling', ['Kontraktor', ...KM], kel(H, r => milik(r.unit)), [0, 0, 1, 0, 2], ['Jumlah', ...jumlah(H)])
+      + tabel('Unit dump truck', ['Unit', ...KM], kel(H, 'unit').sort(nama), [0, 0, 1, 0, 2], ['Jumlah', ...jumlah(H)])
+      + tabel('Stockpile (ton)', ['Stockpile', 'Saldo awal', 'Masuk', 'Keluar', 'Saldo akhir'], stok, [0, 2, 2, 2, 2])
+      + tabel('Solar per lokasi', ['Lokasi', 'Unit', 'Liter'], Object.entries(kelompok(d.Solar, r => r.lokasi || 'Tidak diisi')).map(([k, a]) => [k, new Set(a.map(r => r.unit)).size, jml(a, 'liter')]).sort((a, b) => b[2] - a[2]), [])
+      + tabel('Solar per kontraktor', ['Kontraktor', 'Unit', 'Liter'], solar, [], ['Jumlah', new Set(d.Solar.map(r => r.unit)).size, jml(d.Solar, 'liter')])
+      + (alat.length ? tabel('Jam alat', ['Unit', 'Kerja (jam)', 'Standby', 'Breakdown', 'PA (%)', 'UA (%)', 'Solar (L)', 'L/jam'], alat, [0, 1, 1, 1, 1, 1, 0, 1]) : '');
+  };
+  pasangTgl(ambil); $('#cetak').onclick = () => print();
+  $('#csv').onclick = () => unduhCsv('laporan-harian', ['Tanggal', 'Rit OB', 'OB (BCM)', 'Rit batubara', 'Batubara (ton)', 'SR', 'Hujan (jam)', 'Curah (mm)', 'Solar (L)'], harian.map(r => r.map(x => typeof x === 'number' ? Math.round(x * 100) / 100 : x)));
+  await ambil();
+}
+
+/* ---------- Pengguna ---------- */
+async function halPengguna() {
+  $('#isi').innerHTML = `<div class="judul"><div><h1>Pengguna</h1><p>Admin mengelola semua data. Operator menginput data harian. Manajemen hanya melihat.</p></div><button class="utama" id="baru">Tambah pengguna</button></div><div id="badan"></div>`;
+  $('#baru').onclick = () => formPengguna();
+  const a = await muat($('#badan'), () => api('pengguna')); if (!a) return;
+  $('#badan').innerHTML = `<div class="gulir"><table><thead><tr><th>Username</th><th>Nama</th><th>Peran</th><th>Aktif</th><th><span class="sr">Aksi</span></th></tr></thead><tbody>${a.map((u, i) => `<tr><td>${esc(u.username)}</td><td>${esc(u.nama)}</td><td>${esc(u.peran)}</td><td>${esc(u.aktif)}</td><td class="aksi"><button data-i="${i}">Ubah</button></td></tr>`).join('')}</tbody></table></div>`;
+  $$('[data-i]').forEach(b => b.onclick = () => formPengguna(a[b.dataset.i]));
+}
+function formPengguna(u) {
+  const op = (o, v) => o.map(x => `<option ${x === v ? 'selected' : ''}>${x}</option>`).join('');
+  const f = bukaDialog(`<form><h2>${u ? 'Ubah' : 'Tambah'} pengguna</h2><div class="isian"><label>Username<input name="username" required pattern="[a-z0-9._\\-]{3,30}" title="3-30 huruf kecil, angka, titik, atau garis" autocapitalize="none" autocomplete="off" value="${esc(u?.username)}"></label><label>Nama<input name="nama" required maxlength="100" value="${esc(u?.nama)}"></label>
+    <label>Peran<select name="peran">${op(PERAN, u?.peran || 'Operator')}</select></label><label>Aktif<select name="aktif">${op(YA, u?.aktif || 'Ya')}</select></label>
+    <label class="panjang">${u ? '<span>Kata sandi baru <small>(kosongkan bila tidak diganti)</small></span>' : 'Kata sandi'}<input name="sandi" type="password" minlength="8" autocomplete="new-password" ${u ? '' : 'required'}><small>Minimal 8 karakter</small></label></div>
+    <p class="salah-teks" role="alert"></p><div class="kaki"><button type="button" data-tutup>Batal</button><button class="utama">Simpan</button></div></form>`);
+  kirimForm(f, d => api('simpanPengguna', { data: { ...d, id: u?.id }, baru: !u }), 'Pengguna disimpan', halPengguna);
+}
+function formSandi() {
+  const f = bukaDialog(`<form><h2>Ganti kata sandi</h2><div class="isian"><label class="panjang">Kata sandi lama<input name="lama" type="password" autocomplete="current-password" required></label><label class="panjang">Kata sandi baru<input name="sandi" type="password" minlength="8" autocomplete="new-password" required><small>Minimal 8 karakter</small></label></div>
+    <p class="salah-teks" role="alert"></p><div class="kaki"><button type="button" data-tutup>Batal</button><button class="utama">Simpan</button></div></form>`);
+  kirimForm(f, async d => { Sesi.token = (await api('gantiSandi', d)).token; }, 'Kata sandi diganti');
+}
+function kirimForm(f, fn, pesan, lalu) {
+  f.onsubmit = async e => {
+    e.preventDefault(); const b = $('.utama', f); b.disabled = true; $('.salah-teks', f).textContent = '';
+    try { await fn(Object.fromEntries(new FormData(f))); $('#dialog').close(); info(pesan); lalu?.(); }
+    catch (x) { if (x.kode === 'SESI') return tangani(x); $('.salah-teks', f).textContent = x.message; b.disabled = false; }
+  };
+}
+
+/* ---------- Mulai ---------- */
+(async () => {
+  document.title = 'Admin Produksi | ' + CONFIG.NAMA_PERUSAHAAN;
+  if (DEMO || !Sesi.token) return layarMasuk();
+  $('#akar').innerHTML = '<p class="muat">Memuat data…</p>';
+  try { const h = await api('awal'); S.user = h.pengguna; S.master = h.master; kerangka(); }
+  catch (e) { if (e.kode === 'SESI') Sesi.token = null; layarMasuk(e.message); }
+})();

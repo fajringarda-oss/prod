@@ -1,6 +1,7 @@
 // Label dan urutan isian. Aturan yang mengikat tetap diperiksa di Code.gs.
 const SHIFT = ['Siang', 'Malam'], YA = ['Ya', 'Tidak'], MATERIAL = ['Overburden', 'Batubara'];
 const JENIS = ['Excavator', 'Dump Truck', 'Dozer', 'Grader', 'Compactor', 'Loader', 'Water Truck', 'Fuel Truck', 'Light Vehicle', 'Lighting Tower', 'Genset', 'Pompa', 'Kapal tunda', 'Lainnya'];
+const JENIS_HM = ['Excavator', 'Dump Truck', 'Dozer', 'Grader', 'Compactor', 'Loader', 'Water Truck', 'Fuel Truck'];   // sama dengan Code.gs
 const SEAM = ['C', 'D', 'E', 'F'];
 const LOKASI = ['Mining', 'Stock Pile', 'General Support', 'Road Maintenance', 'Dewatering', 'Kontraktor', 'Lainnya'];
 const F = {
@@ -53,4 +54,4 @@ const SKEMA = {
   Kapal: { master: 1, judul: 'Kapal', satu: 'kapal', kunci: 'nama', ket: 'Kapal (MV) dan rencana muatannya. Ubah Aktif menjadi Tidak bila sudah selesai muat.', f: [
     { n: 'nama', l: 'Nama kapal', t: 'teks', w: 1 }, { n: 'muatan', l: 'Rencana muatan (ton)', t: 'angka', min: 1 }, F.aktif] }
 };
-const PERAN = ['Admin', 'Operator', 'Manajemen'];
+const PERAN = ['Admin', 'Operator', 'Manajemen', 'Vendor'];

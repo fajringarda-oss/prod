@@ -7,7 +7,7 @@ const Sesi = {
 const DEMO = typeof Demo !== 'undefined';   // hanya ada di file pratinjau, tidak ikut ke GitHub
 
 // Setiap penyimpanan membuang data yang disimpan di browser, supaya halaman lain mengambil angka terbaru.
-const MENULIS = ['simpan', 'hapus', 'impor'];
+const MENULIS = ['simpan', 'hapus', 'impor', 'simpanJam'];
 async function api(aksi, isi = {}) {
   if (!MENULIS.includes(aksi)) return kirimApi(aksi, isi);
   try { return await kirimApi(aksi, isi); } finally { Simpanan.kosongkan(); }

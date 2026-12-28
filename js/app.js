@@ -22,10 +22,12 @@ const idBaru = () => crypto.randomUUID ? crypto.randomUUID() : 'd' + Date.now() 
 const S = { user: null, master: {}, dari: hariIni().slice(0, 8) + '01', sampai: hariIni(), bulan: hariIni().slice(0, 7), hari: '', pit: '', vendor: '', cari: '', batas: 100, data: [], urut: 0 };
 const MENU = [
   ['', [['dasbor', 'Dasbor'], ['coal', 'Coal getting'], ['barging', 'Barging'], ['laporan', 'Laporan'], ['performa', 'Performa alat'], ['unggah', 'Unggah Excel']]],
-  ['Input harian', [['Produksi', 'Produksi per digger'], ['Hauling', 'Hauling per unit'], ['Timbangan', 'Ritase timbangan'], ['MutasiStok', 'Stockpile dan kapal'], ['Solar', 'Pemakaian solar'], ['MasukSolar', 'Penerimaan solar'], ['Cuaca', 'Hujan dan slippery'], ['JamAlat', 'Jam alat']]],
+  ['Input harian', [['isijam', 'Isi jam alat per shift'], ['Produksi', 'Produksi per digger'], ['Hauling', 'Hauling per unit'], ['Timbangan', 'Ritase timbangan'], ['MutasiStok', 'Stockpile dan kapal'], ['Solar', 'Pemakaian solar'], ['MasukSolar', 'Penerimaan solar'], ['Cuaca', 'Hujan dan slippery'], ['JamAlat', 'Jam alat']]],
   ['Pengaturan', [['Target', 'Target bulanan'], ['Unit', 'Unit alat'], ['Kontraktor', 'Kontraktor'], ['Kapal', 'Kapal'], ['Stockpile', 'Daftar stockpile'], ['Pit', 'Pit'], ['AwalTahun', 'Produksi awal tahun'], ['pengguna', 'Pengguna']]]
 ];
 const KHUSUS_ADMIN = ['pengguna', 'unggah'];
+const vendorSaja = () => S.user.peran === 'Vendor', bisaIsiJam = () => ['Admin', 'Operator', 'Vendor'].includes(S.user.peran);
+const bolehBuka = h => vendorSaja() ? h === 'isijam' : h === 'isijam' ? bisaIsiJam() : !KHUSUS_ADMIN.includes(h) || S.user.peran === 'Admin';
 const bisaTulis = t => !SKEMA[t].hanyaImpor && (S.user.peran === 'Admin' || (S.user.peran === 'Operator' && !SKEMA[t].master));
 const bisaUbah = (t, r) => bisaTulis(t) && (S.user.peran === 'Admin' || r.dibuat_oleh === S.user.username);
 
@@ -48,19 +50,18 @@ function layarMasuk(pesan = '') {
     e.preventDefault(); const f = e.target, b = e.submitter || $('.utama', f), tulisan = b.textContent; b.disabled = true; b.textContent = 'Memeriksa…'; $('.salah-teks', f).textContent = '';
     try {
       const h = await api('masuk', DEMO ? { username: b.value } : { username: f.username.value, sandi: f.sandi.value });
-      Sesi.token = h.token; S.user = h.pengguna; S.master = h.master; kerangka();
+      Sesi.token = h.token; S.user = h.pengguna; S.master = h.master; S.versi = h.versi || 1; kerangka();
     } catch (x) { $('.salah-teks', f).textContent = x.message; b.disabled = false; b.textContent = tulisan; }
   };
 }
-function keluar() { Simpanan.kosongkan(); Sesi.token = null; S.user = null; layarMasuk(); }
+function keluar() { Simpanan.kosongkan(); Draf.clear(); Sesi.token = null; S.user = null; layarMasuk(); }
 
 /* ---------- Kerangka ---------- */
 function kerangka() {
-  const admin = S.user.peran === 'Admin';
   $('#akar').innerHTML = `<header class="atas"><button id="bmenu" aria-expanded="false" aria-controls="sisi">Menu</button><b>Admin produksi</b></header>
     <nav id="sisi" aria-label="Menu utama"><div class="merek"><b>Admin produksi</b><span>${esc(CONFIG.NAMA_PERUSAHAAN)}</span></div>
-    ${MENU.map(([g, x]) => { const y = x.filter(([k]) => !KHUSUS_ADMIN.includes(k) || admin); return `${g ? `<h2>${g}</h2>` : ''}${y.map(([k, l]) => `<a href="#${k}">${l}</a>`).join('')}`; }).join('')}
-    <div class="akun"><b>${esc(S.user.nama)}</b><span>${esc(S.user.peran)}${DEMO ? ' (demo)' : ''}</span>${DEMO ? '' : '<button id="bsandi">Ganti kata sandi</button>'}<button id="btema"></button><button id="bkeluar">Keluar</button></div></nav>
+    ${MENU.map(([g, x]) => { const y = x.filter(([k]) => bolehBuka(k)); return !y.length ? '' : `${g ? `<h2>${g}</h2>` : ''}${y.map(([k, l]) => `<a href="#${k}">${l}</a>`).join('')}`; }).join('')}
+    <div class="akun"><b>${esc(S.user.nama)}</b><span>${esc(S.user.kontraktor || S.user.peran)}${DEMO ? ' (demo)' : ''}</span>${DEMO ? '' : '<button id="bsandi">Ganti kata sandi</button>'}<button id="btema"></button><button id="bkeluar">Keluar</button></div></nav>
     <main id="isi" tabindex="-1"></main>`;
   $('#bmenu').onclick = () => $('#bmenu').setAttribute('aria-expanded', $('#sisi').classList.toggle('buka'));
   $('#btema').onclick = () => { const t = document.documentElement.dataset.theme === 'gelap' ? 'terang' : 'gelap'; try { localStorage.setItem('tema', t); } catch { /* mode privat */ } pasangTema(t); };
@@ -69,8 +70,8 @@ function kerangka() {
 }
 function rute() {
   if (!S.user) return;
-  let h = location.hash.slice(1) || 'dasbor';
-  if (!(h in SKEMA) && !['dasbor', 'coal', 'barging', 'laporan', 'performa', 'unggah', 'pengguna'].includes(h) || (KHUSUS_ADMIN.includes(h) && S.user.peran !== 'Admin')) h = 'dasbor';
+  let h = location.hash.slice(1) || 'dasbor'; const awal = vendorSaja() ? 'isijam' : 'dasbor';
+  if (!(h in SKEMA) && !['dasbor', 'coal', 'barging', 'laporan', 'performa', 'isijam', 'unggah', 'pengguna'].includes(h) || !bolehBuka(h)) h = awal;
   S.urut++; S.hal = h; S.cari = ''; S.batas = 100;   // urut baru: hasil muat halaman lama dibuang
   $('#sisi').classList.remove('buka'); $('#bmenu').setAttribute('aria-expanded', 'false');
   $$('#sisi a').forEach(a => a.getAttribute('href') === '#' + h ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
@@ -78,7 +79,7 @@ function rute() {
   tampilkan(h);
 }
 function tampilkan(h) {
-  ({ dasbor: halDasbor, coal: halCoal, barging: halBarging, unggah: halUnggah, laporan: halLaporan, performa: halPerforma, pengguna: halPengguna }[h] || halTabel)(h);
+  ({ dasbor: halDasbor, coal: halCoal, barging: halBarging, unggah: halUnggah, laporan: halLaporan, performa: halPerforma, isijam: halIsiJam, pengguna: halPengguna }[h] || halTabel)(h);
 }
 addEventListener('hashchange', rute);
 
@@ -469,7 +470,7 @@ function bandingBaris(tabel, lama, baru) {
 function tinjau(renc, gagal) {
   const w = $('#badan'), salah = gagal.length ? `<div class="catatan"><b>Perlu diperhatikan</b><ul>${gagal.map(p => `<li>${esc(p)}</li>`).join('')}</ul></div>` : '';
   if (!renc.length) { w.innerHTML = salah || '<div class="kosong-hal"><p>Tidak ada data harian di file ini.</p></div>'; return; }
-  w.innerHTML = salah + renc.map((r, i) => `<section class="lap" data-r="${i}"><h2>${esc(r.judul)}</h2><p class="ket">${r.baris.length} hari, ${tgl(r.baris[0].t)} sampai ${tgl(r.baris.at(-1).t)}. Tanggal yang dicentang akan <b>menggantikan</b> data ${r.tabel.map(t => SKEMA[t].judul.toLowerCase() + (r.hanya?.[t] ? ` (${r.hanya[t].toLowerCase()} saja)` : '')).join(', ')} pada tanggal itu, termasuk yang diinput manual.</p>
+  w.innerHTML = salah + renc.map((r, i) => `<section class="lap" data-r="${i}"><h2>${esc(r.judul)}</h2><p class="ket">${r.baris.length} hari, ${tgl(r.baris[0].t)} sampai ${tgl(r.baris.at(-1).t)}. Tanggal yang dicentang akan <b>menggantikan</b> data ${r.tabel.map(t => SKEMA[t].judul.toLowerCase() + (r.hanya?.[t] ? ` (${r.hanya[t].toLowerCase()} saja)` : '')).join(', ')} pada tanggal itu, termasuk yang diinput manual.${S.versi >= 2 && r.tabel.includes('JamAlat') ? ' Khusus jam alat, isian vendor dan HM yang tidak ada di Excel tetap disimpan.' : ''}</p>
     ${r.baris.some(b => b.st === 'Berbeda') ? `<p class="periode awas">Berbeda dari data tersimpan: ${r.baris.filter(b => b.st === 'Berbeda').map(b => tgl(b.t)).join(', ')}. Centang tanggalnya untuk mengganti.</p>` : ''}
     ${r.h.peringatan.length ? `<details class="catatan"><summary>${r.h.peringatan.length} catatan dari file ini</summary><ul>${r.h.peringatan.map(p => `<li>${esc(p)}</li>`).join('')}</ul></details>` : ''}
     <div class="gulir"><table><thead><tr><th><label class="cek"><input type="checkbox" class="csemua"><span class="sr">Pilih semua</span></label></th><th>Tanggal</th><th>Status</th>${r.uk.map(u => `<th class="n">${u[0]}</th>`).join('')}</tr></thead><tbody>${r.baris.map(b => `<tr><td><label class="cek"><input type="checkbox" value="${b.t}" ${['Baru', 'Melengkapi'].includes(b.st) ? 'checked' : ''}><span class="sr">${tgl(b.t)}</span></label></td><td>${tgl(b.t)}</td><td><b class="${b.st === 'Berbeda' ? 'awas' : b.st === 'Sama' ? '' : 'baik'}">${b.st}</b>${b.st === 'Berbeda' ? `<small class="rinci">${b.ubah.join(', ')}</small>` : ''}</td>${b.b.map((v, k) => `<td class="n">${angka(v, r.uk[k][3])}${b.st === 'Berbeda' && b.beda[k] ? `<small class="lama">${angka(b.l[k], r.uk[k][3])}</small>` : ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`).join('')
@@ -574,20 +575,92 @@ async function halPerforma() {
   await ambil();
 }
 
+/* ---------- Isi jam alat: satu shift, semua unit satu vendor sekaligus ---------- */
+const Draf = new Map();   // isian yang belum disimpan tetap ada saat pindah tanggal atau shift
+// Terima koma atau titik desimal: "15.823,5" dan "15823.5" sama-sama 15823,5. Kosong = '', bukan angka = NaN.
+const bacaAngka = v => { v = String(v ?? '').replace(/\s/g, ''); if (!v) return ''; if (v.includes(',')) v = v.replace(/\./g, '').replace(',', '.'); return /^\d*\.?\d+$|^\d+\.$/.test(v) ? Number(v) : NaN; };
+const tulisAngka = v => v === '' || v == null ? '' : String(v).replace('.', ',');
+function periksaJam(x, lalu) {
+  const a = bacaAngka(x.hm_awal), z = bacaAngka(x.hm_akhir), b = bacaAngka(x.breakdown) || 0, w = z === '' || a === '' ? 0 : Math.round((z - a) * 1000) / 1000;
+  let salah = '';
+  if ([a, z, bacaAngka(x.breakdown)].some(Number.isNaN)) salah = 'Isi dengan angka.';
+  else if (z !== '' && a === '') salah = 'HM awal belum diisi.';
+  else if (w < 0) salah = 'HM akhir lebih kecil dari HM awal.';
+  else if (w > 12.002) salah = `Jam kerja ${angka(w, 1)} jam, melebihi 12 jam per shift.`;
+  else if (b > 12 || w + b > 12.002) salah = 'Jam kerja + breakdown melebihi 12 jam.';
+  return { a, z, b, w, salah, ada: z !== '', beda: !salah && z !== '' && lalu !== '' && Math.abs(a - lalu) > 0.05 };
+}
+async function halIsiJam() {
+  const pilihVendor = !vendorSaja();
+  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Isi jam alat</h1><p>HM dan breakdown ${pilihVendor ? 'semua unit satu vendor' : 'unit ' + esc(S.user.kontraktor)}, per shift</p></div></div>`;
+  if (S.versi < 2) { $('#isi').insertAdjacentHTML('beforeend', '<div class="kosong-hal"><p>Halaman ini aktif setelah backend di Apps Script diperbarui ke versi terbaru.</p></div>'); return; }
+  if (pilihVendor) { const punya = new Set(S.master.Unit.filter(u => u.aktif === 'Ya' && JENIS_HM.includes(u.jenis)).map(u => u.kontraktor)), v = S.master.Kontraktor.filter(k => k.aktif === 'Ya' && punya.has(k.nama)).map(k => k.nama).sort(); if (!v.includes(S.vendorIsi)) S.vendorIsi = v[0] || ''; S.daftarVendor = v; }
+  S.tglIsi ||= hariIni(); S.shiftIsi ||= 'Siang';
+  $('#isi').insertAdjacentHTML('beforeend', `<div class="saring">${pilihVendor ? `<label>Vendor<select id="vendor">${S.daftarVendor.map(v => `<option ${v === S.vendorIsi ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>` : ''}<label>Tanggal<input type="date" id="tglisi" max="${hariIni()}" value="${S.tglIsi}"></label><label>Shift<select id="shiftisi">${SHIFT.map(x => `<option ${x === S.shiftIsi ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div><div id="badan"></div>`);
+  let d, kunci;
+  const minta = () => ({ kontraktor: S.vendorIsi || '', tanggal: S.tglIsi, shift: S.shiftIsi });
+  const asli = x => x.baris ? { hm_awal: tulisAngka(x.baris.hm_awal), hm_akhir: tulisAngka(x.baris.hm_akhir), breakdown: tulisAngka(x.baris.breakdown || ''), catatan: x.baris.catatan } : { hm_awal: tulisAngka(x.lalu), hm_akhir: '', breakdown: '', catatan: '' };
+  const berubah = (x, n) => { const o = asli(x); return x.baris ? ['hm_awal', 'hm_akhir', 'breakdown'].some(k => (bacaAngka(n[k]) || 0) !== (bacaAngka(o[k]) || 0) || (n[k] === '') !== (o[k] === '') && k !== 'breakdown') || n.catatan.trim() !== o.catatan : !!(n.hm_akhir.trim() || n.breakdown.trim() || n.catatan.trim()); };
+  const isiBaris = tr => Object.fromEntries($$('input', tr).map(i => [i.name, i.value]));
+  const nilaiAda = () => $$('#badan tr[data-u]').map(tr => { const x = d.unit.find(u => u.kode === tr.dataset.u), n = isiBaris(tr); return { tr, x, n, ubah: berubah(x, n), c: periksaJam(n, x.lalu) }; });
+  const segar = () => {
+    const a = nilaiAda(); let n = 0, salah = 0;
+    a.forEach(({ tr, x, n: v, ubah, c }) => {
+      const buruk = ubah && c.salah; if (ubah) n++; if (buruk) salah++;
+      $('.kerja', tr).textContent = c.ada && !c.salah ? angka(c.w, 1) : '–'; tr.classList.toggle('diubah', ubah);
+      $('.ketbaris', tr).innerHTML = buruk ? `<span class="buruk">${c.salah}</span>` : c.beda ? `<span class="awas">HM terakhir ${angka(x.lalu, 2)}</span>` : ubah ? 'Belum disimpan' : x.baris ? `<span class="baik">Tersimpan</span>` : '';
+      if (ubah) { const m = Draf.get(kunci) || {}; m[x.kode] = v; Draf.set(kunci, m); } else if (Draf.get(kunci)) delete Draf.get(kunci)[x.kode];
+    });
+    const b = $('#simpanjam'); if (b) { b.disabled = !n || !!salah; b.textContent = n ? `Simpan ${n} unit` : 'Simpan'; $('#pesanjam').textContent = salah ? `${salah} unit perlu diperbaiki dulu.` : ''; }
+  };
+  const gambar = () => {
+    const w = $('#badan'), kunciTgl = d.batas && S.tglIsi < d.batas, draf = Draf.get(kunci) || {}, urut = x => { const i = JENIS.indexOf(x.jenis); return i < 0 ? 99 : i; };
+    $('#tglisi').max = d.hariIni; if (d.batas) $('#tglisi').min = d.batas;
+    const pita = `<nav class="pita isi" aria-label="Kelengkapan 7 hari terakhir">${Object.entries(d.terisi).map(([t, s]) => `<div class="hari7"><b>${new Date(t + 'T00:00:00').toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' })}</b>${SHIFT.map(x => `<button data-t="${t}" data-s="${x}" aria-pressed="${t === S.tglIsi && x === S.shiftIsi}" class="${s[x] >= d.jumlah ? 'penuh' : s[x] ? 'sebagian' : ''}">${x} ${s[x]}/${d.jumlah}</button>`).join('')}</div>`).join('')}</nav>`;
+    if (!d.unit.length) { w.innerHTML = '<div class="kosong-hal"><p>Belum ada unit aktif untuk vendor ini. Tambahkan di Pengaturan, Unit alat.</p></div>'; return; }
+    const kolom = (n, l, v, tambah = '') => `<td data-l="${l}"><input name="${n}" ${n === 'catatan' ? 'maxlength="500"' : 'inputmode="decimal"'} autocomplete="off" aria-label="${l}" value="${esc(v)}" ${tambah} ${kunciTgl ? 'disabled' : ''}></td>`;
+    w.innerHTML = pita + (kunciTgl ? `<p class="catatan">Tanggal ini sudah dikunci. Vendor bisa mengisi mulai ${tgl(d.batas)}. Hubungi Admin untuk memperbaiki tanggal sebelumnya.</p>` : '')
+      + `<form id="fjam"><div class="gulir"><table class="isijam"><thead><tr><th>Unit</th><th>HM awal</th><th>HM akhir</th><th class="n">Jam kerja</th><th>Breakdown (jam)</th><th>Keterangan breakdown</th><th>Status</th></tr></thead><tbody>${[...d.unit].sort((a, b) => urut(a) - urut(b) || a.kode.localeCompare(b.kode, 'id', { numeric: true })).map(x => { const v = draf[x.kode] || asli(x); return `<tr data-u="${esc(x.kode)}"><td><b>${esc(x.kode)}</b> <small>${esc(x.jenis)}</small></td>${kolom('hm_awal', 'HM awal', v.hm_awal)}${kolom('hm_akhir', 'HM akhir', v.hm_akhir)}<td class="n kerja" data-l="Jam kerja"></td>${kolom('breakdown', 'Breakdown (jam)', v.breakdown, 'placeholder="0"')}${kolom('catatan', 'Keterangan breakdown', v.catatan)}<td class="ketbaris"></td></tr>`; }).join('')}</tbody></table></div>
+      <p class="ket">HM awal diisi otomatis dari HM akhir terakhir. Unit yang standby satu shift: isi HM akhir sama dengan HM awal. Unit breakdown satu shift: cukup isi breakdown 12. Yang dikosongkan tidak disimpan.</p>
+      <div class="kaki simpan"><span id="pesanjam" class="salah-teks" role="alert"></span>${kunciTgl ? '' : '<button class="utama" id="simpanjam">Simpan</button>'}</div></form>`;
+    $$('.pita [data-t]', w).forEach(b => b.onclick = () => { S.tglIsi = b.dataset.t; S.shiftIsi = b.dataset.s; $('#tglisi').value = S.tglIsi; $('#shiftisi').value = S.shiftIsi; ambil(); });
+    const ini = $('.pita [aria-pressed=true]', w), pt = $('.pita', w); if (ini) pt.scrollLeft = ini.offsetLeft - pt.offsetLeft - pt.clientWidth / 2;
+    $('#fjam').oninput = segar;
+    // Enter pindah ke unit berikutnya pada kolom yang sama, seperti di Excel.
+    $('#fjam').onkeydown = e => { if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return; e.preventDefault(); const k = $$(`#fjam input[name=${e.target.name}]`); k[k.indexOf(e.target) + 1]?.focus(); };
+    $('#fjam').onsubmit = simpan; segar();
+  };
+  const ambil = async () => { const m = minta(); const h = await muat($('#badan'), () => api('isianJam', m)); if (!h) return; d = h; kunci = [h.vendor, m.tanggal, m.shift].join('|'); gambar(); };
+  const simpan = async e => {
+    e.preventDefault(); const a = nilaiAda().filter(r => r.ubah), b = $('#simpanjam'); if (!a.length || a.some(r => r.c.salah)) return;
+    b.disabled = true; b.textContent = 'Menyimpan…'; $$('#fjam input').forEach(i => i.disabled = true); const m = minta(), k = kunci;
+    try {
+      await api('simpanJam', { ...m, baris: a.map(({ x, n, c }) => ({ unit: x.kode, hm_awal: c.ada ? c.a : '', hm_akhir: c.z, breakdown: c.b, catatan: n.catatan.trim(), diubah: x.baris?.diubah })) });
+      Draf.delete(k); info(`Jam alat ${a.length} unit disimpan`); if (S.hal === 'isijam' && k === kunci) await ambil();
+    } catch (x) { if (x.kode === 'SESI') return tangani(x); if (S.hal !== 'isijam' || k !== kunci) return info(x.message, true); $$('#fjam input').forEach(i => i.disabled = false); segar(); $('#pesanjam').textContent = x.message; }
+  };
+  $('#tglisi').onchange = e => { if (e.target.value) { S.tglIsi = e.target.value; ambil(); } };
+  $('#shiftisi').onchange = e => { S.shiftIsi = e.target.value; ambil(); };
+  if (pilihVendor) $('#vendor').onchange = e => { S.vendorIsi = e.target.value; ambil(); };
+  await ambil();
+}
+
 /* ---------- Pengguna ---------- */
 async function halPengguna() {
-  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Pengguna</h1><p>Admin mengelola semua data. Operator menginput data harian. Manajemen hanya melihat.</p></div><button class="utama" id="baru">Tambah pengguna</button></div><div id="badan"></div>`;
+  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Pengguna</h1><p>Admin mengelola semua data. Operator menginput data harian. Manajemen hanya melihat. Vendor hanya mengisi HM dan breakdown unitnya sendiri.</p></div><button class="utama" id="baru">Tambah pengguna</button></div><div id="badan"></div>`;
   $('#baru').onclick = () => formPengguna();
   const a = await muat($('#badan'), () => api('pengguna')); if (!a) return;
-  $('#badan').innerHTML = `<div class="gulir"><table><thead><tr><th>Username</th><th>Nama</th><th>Peran</th><th>Aktif</th><th><span class="sr">Aksi</span></th></tr></thead><tbody>${a.map((u, i) => `<tr><td>${esc(u.username)}</td><td>${esc(u.nama)}</td><td>${esc(u.peran)}</td><td>${esc(u.aktif)}</td><td class="aksi"><button data-i="${i}">Ubah</button></td></tr>`).join('')}</tbody></table></div>`;
+  $('#badan').innerHTML = `<div class="gulir"><table><thead><tr><th>Username</th><th>Nama</th><th>Peran</th><th>Vendor</th><th>Aktif</th><th><span class="sr">Aksi</span></th></tr></thead><tbody>${a.map((u, i) => `<tr><td>${esc(u.username)}</td><td>${esc(u.nama)}</td><td>${esc(u.peran)}</td><td>${esc(u.kontraktor)}</td><td>${esc(u.aktif)}</td><td class="aksi"><button data-i="${i}">Ubah</button></td></tr>`).join('')}</tbody></table></div>`;
   $$('[data-i]').forEach(b => b.onclick = () => formPengguna(a[b.dataset.i]));
 }
 function formPengguna(u) {
   const op = (o, v) => o.map(x => `<option ${x === v ? 'selected' : ''}>${x}</option>`).join('');
   const f = bukaDialog(`<form><h2>${u ? 'Ubah' : 'Tambah'} pengguna</h2><div class="isian"><label>Username<input name="username" required pattern="[a-z0-9._\\-]{3,30}" title="3-30 huruf kecil, angka, titik, atau garis" autocapitalize="none" autocomplete="off" value="${esc(u?.username)}"></label><label>Nama<input name="nama" required maxlength="100" value="${esc(u?.nama)}"></label>
-    <label>Peran<select name="peran">${op(PERAN, u?.peran || 'Operator')}</select></label><label>Aktif<select name="aktif">${op(YA, u?.aktif || 'Ya')}</select></label>
+    <label>Peran<select name="peran">${op(PERAN.filter(x => x !== 'Vendor' || S.versi >= 2), u?.peran || 'Operator')}</select></label><label>Aktif<select name="aktif">${op(YA, u?.aktif || 'Ya')}</select></label>
+    <label class="panjang" id="pilihvendor">Vendor<select name="kontraktor"><option value="">Pilih</option>${op(S.master.Kontraktor.filter(k => k.aktif === 'Ya' || k.nama === u?.kontraktor).map(k => k.nama).sort(), u?.kontraktor)}</select></label>
     <label class="panjang">${u ? '<span>Kata sandi baru <small>(kosongkan bila tidak diganti)</small></span>' : 'Kata sandi'}<input name="sandi" type="password" minlength="8" autocomplete="new-password" ${u ? '' : 'required'}><small>Minimal 8 karakter</small></label></div>
     <p class="salah-teks" role="alert"></p><div class="kaki"><button type="button" data-tutup>Batal</button><button class="utama">Simpan</button></div></form>`);
+  const atur = () => { const v = f.elements.peran.value === 'Vendor'; $('#pilihvendor').hidden = !v; f.elements.kontraktor.required = v; }; f.elements.peran.onchange = atur; atur();
   kirimForm(f, d => api('simpanPengguna', { data: { ...d, id: u?.id }, baru: !u }), 'Pengguna disimpan', halPengguna);
 }
 function formSandi() {
@@ -608,6 +681,6 @@ function kirimForm(f, fn, pesan, lalu) {
   document.title = 'Admin Produksi | ' + CONFIG.NAMA_PERUSAHAAN;
   if (DEMO || !Sesi.token) return layarMasuk();
   $('#akar').innerHTML = '<p class="muat">Memuat data…</p>';
-  try { const h = await api('awal'); S.user = h.pengguna; S.master = h.master; kerangka(); }
+  try { const h = await api('awal'); S.user = h.pengguna; S.master = h.master; S.versi = h.versi || 1; kerangka(); }
   catch (e) { if (e.kode === 'SESI') Sesi.token = null; layarMasuk(e.message); }
 })();

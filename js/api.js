@@ -6,7 +6,13 @@ const Sesi = {
 };
 const DEMO = typeof Demo !== 'undefined';   // hanya ada di file pratinjau, tidak ikut ke GitHub
 
+// Setiap penyimpanan membuang data yang disimpan di browser, supaya halaman lain mengambil angka terbaru.
+const MENULIS = ['simpan', 'hapus', 'impor'];
 async function api(aksi, isi = {}) {
+  if (!MENULIS.includes(aksi)) return kirimApi(aksi, isi);
+  try { return await kirimApi(aksi, isi); } finally { Simpanan.kosongkan(); }
+}
+async function kirimApi(aksi, isi) {
   if (DEMO) return Demo.jalankan(aksi, isi);
   if (!CONFIG.API_URL) throw new Error('API_URL di js/config.js belum diisi.');
   const henti = new AbortController(), jam = setTimeout(() => henti.abort(), 60000);

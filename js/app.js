@@ -31,7 +31,7 @@ const bisaUbah = (t, r) => bisaTulis(t) && (S.user.peran === 'Admin' || r.dibuat
 
 let jamInfo;
 function info(p, salah) { const e = $('#info'); e.textContent = p; e.className = 'tampil' + (salah ? ' salah' : ''); clearTimeout(jamInfo); jamInfo = setTimeout(() => e.className = '', salah ? 7000 : 3000); }
-function tangani(e) { if (e.kode === 'SESI') { Sesi.token = null; S.user = null; $('#dialog').close(); layarMasuk(e.message); } else info(e.message, true); }
+function tangani(e) { if (e.kode === 'SESI') { Simpanan.kosongkan(); Sesi.token = null; S.user = null; $('#dialog').close(); layarMasuk(e.message); } else info(e.message, true); }
 
 /* ---------- Masuk ---------- */
 function layarMasuk(pesan = '') {
@@ -52,7 +52,7 @@ function layarMasuk(pesan = '') {
     } catch (x) { $('.salah-teks', f).textContent = x.message; b.disabled = false; b.textContent = tulisan; }
   };
 }
-function keluar() { Sesi.token = null; S.user = null; layarMasuk(); }
+function keluar() { Simpanan.kosongkan(); Sesi.token = null; S.user = null; layarMasuk(); }
 
 /* ---------- Kerangka ---------- */
 function kerangka() {
@@ -75,6 +75,9 @@ function rute() {
   $('#sisi').classList.remove('buka'); $('#bmenu').setAttribute('aria-expanded', 'false');
   $$('#sisi a').forEach(a => a.getAttribute('href') === '#' + h ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   scrollTo(0, 0); if ($('#tip')) $('#tip').hidden = true;
+  tampilkan(h);
+}
+function tampilkan(h) {
   ({ dasbor: halDasbor, coal: halCoal, barging: halBarging, unggah: halUnggah, laporan: halLaporan, pengguna: halPengguna }[h] || halTabel)(h);
 }
 addEventListener('hashchange', rute);
@@ -88,6 +91,51 @@ async function muat(wadah, fn) {
     if (e.kode === 'SESI') { tangani(e); return null; }
     wadah.innerHTML = `<div class="kosong-hal"><p>${esc(e.message)}</p><button>Coba lagi</button></div>`; $('button', wadah).onclick = rute; return null;
   }
+}
+
+/* ---------- Simpanan data: halaman yang pernah dibuka tampil seketika, lalu dicocokkan dengan server di latar belakang ---------- */
+const Simpanan = { isi: new Map(), versi: 0, kosongkan() { this.isi.clear(); this.versi++; } };
+const minta = isi => api('rentang', isi);
+const simpanDi = (k, d) => { if (Simpanan.isi.size > 30) Simpanan.isi.delete(Simpanan.isi.keys().next().value); Simpanan.isi.set(k, { teks: JSON.stringify(d), t: Date.now() }); };
+async function muatRentang(wadah, isi) {
+  const k = JSON.stringify(isi), ada = Simpanan.isi.get(k), v = Simpanan.versi;
+  if (!ada) return muat(wadah, async () => { const d = await minta(isi); if (v === Simpanan.versi) simpanDi(k, d); return d; });
+  const no = ++S.urut; S.disentuh = false;
+  if (Date.now() - ada.t > 15000) segarkan(k, isi, no);
+  return JSON.parse(ada.teks);
+}
+async function segarkan(k, isi, no) {
+  const v = Simpanan.versi; let d;
+  try { d = await minta(isi); } catch (e) { if (no === S.urut && S.user) e.kode === 'SESI' ? tangani(e) : info('Data belum bisa diperbarui. ' + e.message, true); return; }
+  if (v !== Simpanan.versi) return;
+  const sama = Simpanan.isi.get(k)?.teks === JSON.stringify(d); simpanDi(k, d);
+  if (sama || no !== S.urut) return;
+  if ($('#dialog').open || (S.disentuh && S.hal !== 'dasbor')) info('Ada data baru. Buka ulang halaman ini untuk melihatnya.'); else { tampilkan(S.hal); info('Data diperbarui'); }
+}
+document.addEventListener('input', e => { if (e.target.closest('#isi')) S.disentuh = true; });
+const MINTA = {
+  dasbor: () => ({ dari: S.bulan + '-01', sampai: S.bulan + '-' + akhirBulan(S.bulan), ringkas: true, saldo: true, dasbor: true, tabel: ['Produksi', 'Hauling', 'JamAlat', 'Solar', 'Cuaca', 'MutasiStok', 'MasukSolar'] }),
+  coal: () => ({ dari: S.dari, sampai: S.sampai, tabel: ['Timbangan'], ringkas: true }),
+  barging: () => ({ dari: S.dari, sampai: S.sampai, tabel: ['MutasiStok'], ringkas: true, saldo: true }),
+  laporan: () => ({ dari: S.dari, sampai: S.sampai, ringkas: true, saldo: true, tabel: ['Produksi', 'Hauling', 'JamAlat', 'Solar', 'Cuaca', 'MutasiStok'] })
+};
+// Setelah halaman pertama tampil, halaman ringkasan lain diambil satu per satu supaya klik pertamanya juga cepat.
+async function siapkanLain() {
+  if (S.siap === Simpanan.versi) return; S.siap = Simpanan.versi;
+  for (const h of ['coal', 'barging', 'laporan']) {
+    const isi = MINTA[h](), k = JSON.stringify(isi), v = Simpanan.versi;
+    if (Simpanan.isi.has(k)) continue;
+    try { const d = await minta(isi); if (v !== Simpanan.versi || !S.user) return; simpanDi(k, d); } catch { return; }
+  }
+}
+// Stok, muatan kapal, dan angka tahunan per tanggal: posisi akhir bulan dikurangi mutasi sesudah tanggal itu.
+function posisi(b, sampai) {
+  const lewat = a => a.filter(r => r.tanggal > sampai), m = lewat(b.MutasiStok), p = lewat(b.Produksi), b3 = n => Math.round(n * 1000) / 1000, keluar = m.filter(r => r.arah === 'Keluar');
+  return { ...b, sampai,
+    saldo: b.saldo.map(s => ({ ...s, saldo: b3(m.filter(r => r.stockpile === s.stockpile).reduce((n, r) => n - (r.arah === 'Masuk' ? 1 : -1) * r.tonase, s.saldo)) })),
+    kapal: b.kapal.map(k => ({ ...k, terisi: b3(k.terisi - jml(keluar.filter(r => r.kapal === k.nama), 'tonase')) })),
+    stokSolar: b3(b.stokSolar - jml(lewat(b.MasukSolar), 'liter') + jml(lewat(b.Solar), 'liter')),
+    tahun: { ob: b3(b.tahun.ob - vol(p, 'Overburden')), batubara: b3(b.tahun.batubara - vol(p, 'Batubara')) } };
 }
 
 /* ---------- Dasbor ---------- */
@@ -112,6 +160,7 @@ async function halDasbor() {
   $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Dasbor</h1><p id="ketbulan"></p></div><div class="saring"><label>Bulan<input type="month" id="bulan" value="${S.bulan}" max="${hariIni().slice(0, 7)}"></label>${pit.length > 1 ? `<label>Pit<select id="pit"><option value="">Semua pit</option>${pit.map(p => `<option ${p.nama === S.pit ? 'selected' : ''}>${esc(p.nama)}</option>`).join('')}</select></label>` : ''}</div></div><nav class="pita" id="pita" aria-label="Pilih tanggal"></nav><div id="badan"></div>`;
   let bln, d;
   const tandai = () => $$('.hari').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === S.hari));
+  const geser = halus => { const p = $('#pita'), x = $('.hari[aria-pressed=true]'); if (x) p.scrollTo({ left: x.offsetLeft - p.offsetLeft - (p.clientWidth - x.offsetWidth) / 2, behavior: halus && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' }); };
   // Pita tanggal: tinggi batang kecil = tonase batubara hari itu.
   const gambarPita = () => {
     const a = bln.Produksi.filter(r => !S.pit || r.pit === S.pit), per = kelompok(a, 'tanggal'), h = Object.keys(per).sort(), cg = t => vol(per[t], 'Batubara'), ob = t => vol(per[t], 'Overburden'), maks = Math.max(1, ...h.map(cg));
@@ -119,30 +168,19 @@ async function halDasbor() {
     $('#ketbulan').textContent = h.length ? `${tgl(S.bulan)}, ${h.length} hari tercatat` : tgl(S.bulan);
     const chip = (t, atas, tengah, c, o, tinggi) => `<button class="hari" data-t="${t}"><u style="height:${tinggi}px"></u><small>${atas}</small><b>${tengah}</b><small>Batubara ${angka(c)}</small><small>OB ${angka(o)}</small></button>`;
     $('#pita').innerHTML = h.length ? chip('', 'Semua tanggal', 'Satu bulan', vol(a, 'Batubara'), vol(a, 'Overburden'), 34) + h.map(t => { const x = new Date(t + 'T00:00:00'); return chip(t, x.toLocaleDateString('id-ID', { weekday: 'short' }), x.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }), cg(t), ob(t), Math.max(2, cg(t) / maks * 34)); }).join('') : '';
-    $$('.hari').forEach(b => b.onclick = () => S.pilihHari(b.dataset.t, true)); tandai();
+    $$('.hari').forEach(b => b.onclick = () => S.pilihHari(b.dataset.t, true)); tandai(); geser();
   };
-  const gambar = async () => {
-    if (!bln) return;
-    // Stok, kapal, dan angka tahunan dihitung server sampai tanggal yang dipilih.
-    const sampai = S.hari || S.bulan + '-' + akhirBulan(S.bulan);
-    if (d.sampai !== sampai) { const p = await muat($('#badan'), () => api('rentang', { dari: sampai, sampai, tabel: [], saldo: true, dasbor: true })); if (!p) return; d = { ...bln, ...p, sampai }; }
-    gambarDasbor(d);
-  };
+  const gambar = () => { if (!bln) return; d = posisi(bln, S.hari || S.bulan + '-' + akhirBulan(S.bulan)); gambarDasbor(d); };
   const ambil = async () => {
-    const sampai = S.bulan + '-' + akhirBulan(S.bulan), n = await muat($('#badan'), () => api('rentang', { dari: S.bulan + '-01', sampai, ringkas: true, saldo: true, dasbor: true, tabel: ['Produksi', 'Hauling', 'JamAlat', 'Solar', 'Cuaca'] }));
-    if (!n) return;
-    bln = n; d = { ...n, sampai };
-    gambarPita();
-    await gambar();
+    const n = await muatRentang($('#badan'), MINTA.dasbor()); if (!n) return;
+    bln = n; gambarPita(); gambar(); siapkanLain();
   };
   $('#bulan').onchange = e => { if (/^\d{4}-\d{2}$/.test(e.target.value)) { S.bulan = e.target.value; ambil(); } };
   if ($('#pit')) $('#pit').onchange = e => { S.pit = e.target.value; if (bln) { gambarPita(); gambar(); } };
   S.ulang = () => d && gambarDasbor(d);
   S.pilihHari = (t, dariPita) => {
     const b = $(`.hari[data-t="${t}"]`); if (!b) return;
-    S.hari = !dariPita && S.hari === t ? '' : t; tandai();
-    const p = $('#pita'), x = $('.hari[aria-pressed=true]'); p.scrollTo({ left: x.offsetLeft - p.offsetLeft - (p.clientWidth - x.offsetWidth) / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    gambar();
+    S.hari = !dariPita && S.hari === t ? '' : t; tandai(); geser(true); gambar();
   };
   await ambil();
 }
@@ -201,7 +239,7 @@ async function halTabel(t) {
   S.data = [];
   const ambil = async () => {
     if (s.master) S.data = S.master[t];
-    else { const h = await muat($('#badan'), () => api('rentang', { dari: S.dari, sampai: S.sampai, tabel: [t], saldo: t === 'MutasiStok' })); if (!h) return; S.data = h[t]; if (h.saldo) $('#saldo').innerHTML = `<p class="saldo">Saldo per ${tgl(S.sampai)}: ${h.saldo.map(x => `${esc(x.stockpile)} <b>${angka(x.saldo)} ton</b>`).join(', ')}</p>`; }
+    else { const h = await muatRentang($('#badan'), { dari: S.dari, sampai: S.sampai, tabel: [t], saldo: t === 'MutasiStok' }); if (!h) return; S.data = h[t]; if (h.saldo) $('#saldo').innerHTML = `<p class="saldo">Saldo per ${tgl(S.sampai)}: ${h.saldo.map(x => `${esc(x.stockpile)} <b>${angka(x.saldo)} ton</b>`).join(', ')}</p>`; }
     gambarTabel(t);
   };
   S.muatUlang = ambil;
@@ -317,7 +355,7 @@ async function halBarging() {
     $('.g', w).innerHTML = grafikHarian(seri, 0, WARNA.cg, 'ton', $('.g', w).clientWidth);
   };
   const ambil = async () => {
-    d = await muat($('#badan'), () => api('rentang', { dari: S.dari, sampai: S.sampai, tabel: ['MutasiStok'], ringkas: true, saldo: true })); if (!d) return;
+    d = await muatRentang($('#badan'), MINTA.barging()); if (!d) return;
     muatan = d.MutasiStok.filter(r => r.arah === 'Keluar').map(r => ({ ...r, tb: tongkangBaku(r.asal_tujuan) })).sort((a, b) => a.tanggal.localeCompare(b.tanggal));
     // Kumulatif dimulai dari muatan sebelum rentang ini.
     d.kapal.forEach(k => { const x = muatan.filter(r => r.kapal === k.nama); let n = k.terisi - jml(x, 'tonase'); x.forEach(r => { n += r.tonase; r.kum = n; r.persen = bagi(n * 100, k.muatan); }); });
@@ -353,7 +391,7 @@ async function halCoal() {
     if (g2) { const seri = []; for (const t = new Date(S.dari + 'T00:00:00'); isoLokal(t) <= S.sampai && seri.length < 62; t.setDate(t.getDate() + 1)) { const i = isoLokal(t); seri.push({ x: t.getDate(), id: i, nama: tgl(i), v: jml(a.filter(r => r.tanggal === i), 'netto') / 1000 }); } g2.innerHTML = grafikHarian(seri, 0, WARNA.cg, 'ton', g2.clientWidth); }
   };
   const ambil = async () => {
-    const d = await muat($('#badan'), () => api('rentang', { dari: S.dari, sampai: S.sampai, tabel: ['Timbangan'], ringkas: true })); if (!d) return;
+    const d = await muatRentang($('#badan'), MINTA.coal()); if (!d) return;
     trip = d.Timbangan.map(r => ({ ...r, k: milik(r.unit) }));
     const o = [...new Set(trip.map(r => r.k))].sort(); if (!o.includes(f.fk)) f.fk = ''; $('#fk').innerHTML = `<option value="">Semua</option>${o.map(x => `<option ${x === f.fk ? 'selected' : ''}>${esc(x)}</option>`).join('')}`; gambar();
   };
@@ -464,7 +502,7 @@ async function halLaporan() {
   $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Laporan produksi</h1></div></div><div class="saring">${saringTgl()}<button id="csv">Unduh CSV</button><button id="cetak">Cetak / simpan PDF</button></div><div id="badan"></div>`;
   let harian = [];
   const ambil = async () => {
-    const d = await muat($('#badan'), () => api('rentang', { dari: S.dari, sampai: S.sampai, ringkas: true, saldo: true, tabel: ['Produksi', 'Hauling', 'JamAlat', 'Solar', 'Cuaca', 'MutasiStok'] })); if (!d) return;
+    const d = await muatRentang($('#badan'), MINTA.laporan()); if (!d) return;
     const milik = kontraktorDari(), P = d.Produksi, H = d.Hauling, rt = (a, m) => jml(a.filter(r => r.material === m), 'ritase'), O = 'Overburden', B = 'Batubara', nama = (a, b) => String(a[0]).localeCompare(b[0], 'id', { numeric: true });
     const jumlah = a => [rt(a, O), vol(a, O), rt(a, B), vol(a, B)], hp = kelompok(P, 'tanggal'), hh = kelompok(H, 'tanggal'), hs = kelompok(d.Solar, 'tanggal'), hc = kelompok(d.Cuaca, 'tanggal');
     harian = [...new Set([...Object.keys(hp), ...Object.keys(hs)])].sort().map(t => { const j = jumlah(hp[t] || []); return [t, ...j, bagi(j[1], j[3]), jml(hc[t] || [], 'hujan'), jml(hc[t] || [], 'curah'), jml(hs[t] || [], 'liter')]; });

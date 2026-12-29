@@ -14,25 +14,22 @@ function gerakAngka(w) {
   });
 }
 
-// Bagi solar tiap unit per hari ke OB dan batubara, aturan sama dengan Dashboard Production:
+// Bagi solar tiap unit per hari ke OB dan batubara:
 // digger dan hauler menurut ritase hari itu; alat stockpile ke batubara (ke OB pada hari ia menggali OB);
-// dozer, grader, dan compactor lain milik kontraktor alat stockpile itu ke OB. Unit lain tidak dihitung.
+// dozer, grader, dan compactor semua kontraktor ke OB. Unit lain tidak dihitung.
 function bagiSolar(d) {
   const unit = Object.fromEntries(S.master.Unit.map(u => [u.kode, u])), rit = {}, hasil = {}, ALAT = ['Dozer', 'Grader', 'Compactor'];
   const stok = CONFIG.ALAT_STOCKPILE.filter(u => unit[u]);
-  const dukung = [...new Set(stok.map(u => unit[u].kontraktor))];
   const kunci = (t, u) => t + '|' + u, isi = (t, u) => hasil[kunci(t, u)] ??= { tanggal: t, unit: u, so: 0, sc: 0, ob: 0, cg: 0 };
   [['Produksi', 'excavator'], ['Hauling', 'unit']].forEach(([tb, k]) => d[tb].forEach(r => { if (!r[k]) return; const x = rit[kunci(r.tanggal, r[k])] ??= { o: 0, c: 0 }, ob = r.material === 'Overburden'; x[ob ? 'o' : 'c'] += r.ritase; isi(r.tanggal, r[k])[ob ? 'ob' : 'cg'] += r.volume; }));
   const pakai = {}; d.Solar.forEach(r => pakai[kunci(r.tanggal, r.unit)] = (pakai[kunci(r.tanggal, r.unit)] || 0) + r.liter);
-  let luar = 0;   // solar dozer, grader, compactor kontraktor lain: ditampilkan sebagai catatan
   Object.entries(pakai).forEach(([k, l]) => {
-    const [t, u] = k.split('|'), q = rit[k], x = unit[u] || {}, alat = ALAT.includes(x.jenis);
+    const [t, u] = k.split('|'), q = rit[k], x = unit[u] || {};
     if (stok.includes(u)) isi(t, u)[q?.o ? 'so' : 'sc'] += l;
     else if (q && q.o + q.c) { const o = l * q.o / (q.o + q.c); isi(t, u).so += o; isi(t, u).sc += l - o; }
-    else if (alat && (!dukung.length || dukung.includes(x.kontraktor))) isi(t, u).so += l;
-    else if (alat) luar += l;
+    else if (ALAT.includes(x.jenis)) isi(t, u).so += l;
   });
-  return { baris: Object.values(hasil), luar, stok, dukung };
+  return { baris: Object.values(hasil), stok };
 }
 
 function donat(data, total) {
@@ -91,7 +88,7 @@ function gambarFuel(d, bs, tgls) {
     <section class="dua"><div class="panel"><h2>Pemakaian per kontraktor</h2><div class="g">${kon.map(([n, l]) => `<div class="baris-fuel" data-tip="${esc(n)}|${angka(l)} L|${angka(l / total * 100, 1)}% dari pemakaian"><span>${esc(n)}</span><span class="rel"><i style="width:${l / kon[0][1] * 100}%"></i></span><b>${angka(l)}</b></div>`).join('')}</div></div>
     <div class="panel gulung"><h2>10 unit terbesar</h2><table class="padat"><thead><tr><th>Unit</th><th>Kontraktor</th><th>Jenis</th><th class="n">Liter</th></tr></thead><tbody>${unit.slice(0, 10).map(([u, l]) => `<tr><td><b>${esc(u)}</b></td><td>${esc(milik(u))}</td><td>${esc(jenis[u] || '')}</td><td class="n">${angka(l)}</td></tr>`).join('')}</tbody></table></div></section>
     <section class="panel jarak-bawah"><h2>Fuel ratio ${judulWaktu}</h2><div class="rasio"><div><p class="besar"><span>${angka(R.ob ? R.so / R.ob : null, 2)}</span> <small>L/BCM</small></p><p class="ket">Overburden: ${angka(R.so)} L untuk ${angka(R.ob, 1)} BCM</p></div><div><p class="besar"><span>${angka(R.cg ? R.sc / R.cg : null, 2)}</span> <small>L/ton</small></p><p class="ket">Coal getting: ${angka(R.sc)} L untuk ${angka(R.cg, 1)} ton</p></div></div>
-      <p class="ket">Solar digger dan hauler dibagi ke OB dan batubara menurut ritasenya setiap hari. ${bs.stok.length ? `Alat di stockpile (${esc(bs.stok.join(', '))}) dihitung sebagai batubara, kecuali pada hari tercatat menggali OB. ` : ''}Dozer, grader, dan compactor ${esc(bs.dukung.join(', '))} lainnya dihitung sebagai OB. Genset, pompa, LV, dan lighting tower tidak dihitung.${bs.luar ? ` Dozer dan grader kontraktor lain, ${angka(bs.luar)} L sebulan, juga belum dihitung.` : ''}</p></section>
+      <p class="ket">Solar digger dan hauler dibagi ke OB dan batubara menurut ritasenya setiap hari. ${bs.stok.length ? `Alat di stockpile (${esc(bs.stok.join(', '))}) dihitung sebagai batubara, kecuali pada hari tercatat menggali OB. ` : ''}Dozer, grader, dan compactor lainnya dari semua kontraktor dihitung sebagai OB. Genset, pompa, LV, dan lighting tower tidak dihitung.</p></section>
     <section class="lap"><h2>Fuel ratio harian</h2><div class="gulir"><table><thead><tr><th>Tanggal</th>${kepala}</tr></thead><tbody>${tgls.map(t => `<tr${t === S.hari ? ' class="kini"' : ''}><td>${tgl(t)}</td>${sel(ringkasan(t))}</tr>`).join('')}</tbody><tfoot><tr><td>Jumlah</td>${sel(ringkasan(''))}</tr></tfoot></table></div></section>
     <section class="lap"><h2>Fuel ratio per unit, ${judulWaktu}</h2><div class="gulir tinggi"><table><thead><tr><th>Unit</th><th>Kontraktor</th><th>Peran</th>${kepala}</tr></thead><tbody>${perUnit.map(x => `<tr><td><b>${esc(x.u)}</b></td><td>${esc(milik(x.u))}</td><td>${x.p}</td>${sel(x)}</tr>`).join('')}</tbody><tfoot><tr><td colspan="3">Jumlah</td>${sel(R)}</tr></tfoot></table></div></section>
     <section class="lap"><h2>Solar per lokasi (liter)</h2><div class="gulir"><table><thead><tr><th>Lokasi</th><th class="n">Unit</th>${tgls.map(t => `<th${kini(t)}>${hariPendek(t)}</th>`).join('')}<th class="n">Jumlah</th><th class="n">Porsi</th></tr></thead><tbody>${lok.map(([n, l, a]) => `<tr><td><b>${esc(n)}</b></td><td class="n">${new Set(a.map(r => r.unit)).size}</td>${tgls.map(t => `<td${kini(t)}>${angka(jml(a.filter(r => r.tanggal === t), 'liter'))}</td>`).join('')}<td class="n"><b>${angka(l)}</b></td><td class="n">${angka(l / semua * 100, 1)}%</td></tr>`).join('')}</tbody><tfoot><tr><td>Jumlah</td><td></td>${tgls.map(t => `<td${kini(t)}>${angka(perHari(t))}</td>`).join('')}<td class="n">${angka(semua)}</td><td class="n">100%</td></tr></tfoot></table></div></section>`;

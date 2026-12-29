@@ -23,7 +23,7 @@ function grafikHarian(data, target, warna, satuan, lebar) {
     s += `<rect class="sentuh" data-id="${d.id}" x="${ki + petak * i}" y="${at}" width="${petak}" height="${T - at - ba}" data-tip="${esc(d.nama)}|${angka(d.v)} ${satuan}${target ? `|Target ${angka(target)} ${satuan}` : ''}"/>`;
   });
   if (target) s += `<line x1="${ki}" x2="${L - ka}" y1="${y(target)}" y2="${y(target)}" class="garis-target"/>`;
-  return `<svg class="grafik" viewBox="0 0 ${L} ${T}" width="${L}" height="${T}" role="img" aria-label="Produksi harian dalam ${satuan}">${s}</svg>`;
+  return `<svg class="grafik" viewBox="0 0 ${L} ${T}" width="${L}" height="${T}" role="img" aria-label="Grafik dalam ${satuan}">${s}</svg>`;
 }
 
 // Penampang: tebal lapisan OB (BCM) dibanding 1 ton batubara, skala sama untuk semua pit.

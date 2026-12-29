@@ -21,7 +21,7 @@ const idBaru = () => crypto.randomUUID ? crypto.randomUUID() : 'd' + Date.now() 
 
 const S = { user: null, master: {}, dari: hariIni().slice(0, 8) + '01', sampai: hariIni(), bulan: hariIni().slice(0, 7), hari: '', pit: '', vendor: '', cari: '', batas: 100, data: [], urut: 0 };
 const MENU = [
-  ['', [['dasbor', 'Dasbor'], ['coal', 'Coal getting'], ['barging', 'Barging'], ['laporan', 'Laporan'], ['performa', 'Performa alat'], ['unggah', 'Unggah Excel']]],
+  ['', [['dasbor', 'Dasbor'], ['coal', 'Coal getting'], ['barging', 'Barging'], ['fuel', 'Fuel command center'], ['laporan', 'Laporan'], ['performa', 'Performa alat'], ['unggah', 'Unggah Excel']]],
   ['Input harian', [['isijam', 'Isi jam alat per shift'], ['Produksi', 'Produksi per digger'], ['Hauling', 'Hauling per unit'], ['Timbangan', 'Ritase timbangan'], ['MutasiStok', 'Stockpile dan kapal'], ['Solar', 'Pemakaian solar'], ['MasukSolar', 'Penerimaan solar'], ['Cuaca', 'Hujan dan slippery'], ['JamAlat', 'Jam alat']]],
   ['Pengaturan', [['Target', 'Target bulanan'], ['Unit', 'Unit alat'], ['Kontraktor', 'Kontraktor'], ['Kapal', 'Kapal'], ['Stockpile', 'Daftar stockpile'], ['Pit', 'Pit'], ['AwalTahun', 'Produksi awal tahun'], ['pengguna', 'Pengguna']]]
 ];
@@ -71,7 +71,7 @@ function kerangka() {
 function rute() {
   if (!S.user) return;
   let h = location.hash.slice(1) || 'dasbor'; const awal = vendorSaja() ? 'isijam' : 'dasbor';
-  if (!(h in SKEMA) && !['dasbor', 'coal', 'barging', 'laporan', 'performa', 'isijam', 'unggah', 'pengguna'].includes(h) || !bolehBuka(h)) h = awal;
+  if (!(h in SKEMA) && !['dasbor', 'coal', 'barging', 'fuel', 'laporan', 'performa', 'isijam', 'unggah', 'pengguna'].includes(h) || !bolehBuka(h)) h = awal;
   S.urut++; S.hal = h; S.cari = ''; S.batas = 100;   // urut baru: hasil muat halaman lama dibuang
   $('#sisi').classList.remove('buka'); $('#bmenu').setAttribute('aria-expanded', 'false');
   $$('#sisi a').forEach(a => a.getAttribute('href') === '#' + h ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
@@ -79,7 +79,7 @@ function rute() {
   tampilkan(h);
 }
 function tampilkan(h) {
-  ({ dasbor: halDasbor, coal: halCoal, barging: halBarging, unggah: halUnggah, laporan: halLaporan, performa: halPerforma, isijam: halIsiJam, pengguna: halPengguna }[h] || halTabel)(h);
+  ({ dasbor: halDasbor, coal: halCoal, barging: halBarging, fuel: halFuel, unggah: halUnggah, laporan: halLaporan, performa: halPerforma, isijam: halIsiJam, pengguna: halPengguna }[h] || halTabel)(h);
 }
 addEventListener('hashchange', rute);
 
@@ -111,7 +111,7 @@ async function segarkan(k, isi, no) {
   if (v !== Simpanan.versi) return;
   const sama = Simpanan.isi.get(k)?.teks === JSON.stringify(d); simpanDi(k, d);
   if (sama || no !== S.urut) return;
-  if ($('#dialog').open || (S.disentuh && S.hal !== 'dasbor')) info('Ada data baru. Buka ulang halaman ini untuk melihatnya.'); else { tampilkan(S.hal); info('Data diperbarui'); }
+  if ($('#dialog').open || (S.disentuh && !['dasbor', 'fuel'].includes(S.hal))) info('Ada data baru. Buka ulang halaman ini untuk melihatnya.'); else { tampilkan(S.hal); info('Data diperbarui'); }
 }
 document.addEventListener('input', e => { if (e.target.closest('#isi')) S.disentuh = true; });
 const MINTA = {
@@ -196,7 +196,7 @@ function gambarDasbor(d) {
     const v = vol(pr, m), mtd = vol(sdIni, m), rata = vol(bln, m) / tgls.length, sd = t / hari * n, p = bagi(mtd * 100, sd), i = tgls.indexOf(S.hari), th = m === 'Overburden' ? d.tahun.ob : d.tahun.batubara;
     const lalu = i > 0 ? vol(bln.filter(r => r.tanggal === tgls[i - 1]), m) : 0, beda = lalu && (v - lalu) / lalu * 100;
     const arah = (x, dasar) => `<b class="${x >= 0 ? 'baik' : 'buruk'}">${dasar[x >= 0 ? 0 : 1]} ${angka(Math.abs(x), 1)}%</b>`;
-    return `<div class="capai"><h2>${nama}</h2><p class="besar">${angka(v)} <small>${sat}</small></p>
+    return `<div class="capai"><h2>${nama}</h2><p class="besar"><span data-naik="${k}" data-n="${v}">${angka(v)}</span> <small>${sat}</small></p>
       ${t ? `<div class="rel" data-tip="${nama} bulan berjalan|${angka(mtd)} ${sat}|Seharusnya ${angka(sd)} ${sat}|Target sebulan ${angka(t)} ${sat}"><i style="width:${Math.min(100, mtd / t * 100)}%;background-color:${WARNA[k]}"></i><em style="left:${n / hari * 100}%"></em></div><p><b class="${p >= 100 ? 'baik' : p >= 90 ? 'awas' : 'buruk'}">${angka(p, 1)}% dari rencana s.d. ${sampaiTgl}.</b> Target sebulan ${angka(t)}</p>` : ''}
       ${S.hari ? `${lalu ? `<p>${arah(beda, ['Naik', 'Turun'])} dari ${tgl(tgls[i - 1])} (${angka(lalu)} ${sat})</p>` : ''}<p>${arah((v - rata) / rata * 100, ['Di atas rata-rata harian', 'Di bawah rata-rata harian'])} (${angka(rata)} ${sat})</p>` : `<p>Rata-rata ${angka(rata)} ${sat}/hari dari ${tgls.length} hari.</p>`}
       ${S.pit ? '' : `<p class="ket">Tahun berjalan ${angka(th)} ${sat}</p>`}</div>`;
@@ -225,8 +225,9 @@ function gambarDasbor(d) {
     <div class="panel"><h2>Cuaca</h2><dl><dt>Hujan</dt><dd>${angka(jml(cu, 'hujan'), 1)} jam</dd><dt>Slippery</dt><dd>${angka(jml(cu, 'slippery'), 1)} jam</dd><dt>Curah hujan</dt><dd>${angka(jml(cu, 'curah'), 1)} mm</dd></dl><h2 class="jarak">Kesiapan alat</h2>${al.length ? `<table class="padat"><thead><tr><th>Jenis</th><th class="n">PA</th><th class="n">UA</th></tr></thead><tbody>${siapJenis.map(([j, h]) => `<tr><td><b>${j}</b><small>${h.n} unit tercatat</small></td><td class="n">${angka(h.pa, 1)}%</td><td class="n">${angka(h.ua, 1)}%</td></tr>`).join('')}</tbody></table>` : '<p class="ket">PA dan UA muncul setelah jam alat (HM) diisi.</p>'}</div></section>`;
   const [a, b] = $$('.g', w); a.innerHTML = g('Batubara', 'cg', 'ton'); b.innerHTML = g('Overburden', 'ob', 'BCM');
   $$('.sentuh', w).forEach(e => e.onclick = () => S.pilihHari(e.dataset.id));
+  gerakAngka(w);
 }
-let jamUkur; addEventListener('resize', () => { clearTimeout(jamUkur); jamUkur = setTimeout(() => S.hal === 'dasbor' && S.ulang?.(), 200); });
+let jamUkur; addEventListener('resize', () => { clearTimeout(jamUkur); jamUkur = setTimeout(() => ['dasbor', 'fuel'].includes(S.hal) && S.ulang?.(), 200); });
 
 /* ---------- Tabel data ---------- */
 const saringTgl = () => `<label>Dari<input type="date" id="dari" value="${S.dari}"></label><label>Sampai<input type="date" id="sampai" value="${S.sampai}"></label>`;
@@ -382,13 +383,13 @@ async function halCoal() {
     const lama = x => { const d = x.map(r => { const p = menit(r.masuk), q = menit(r.keluar); return p === null || q === null ? null : (q - p + 1440) % 1440; }).filter(v => v !== null && v <= 180); return bagi(d.reduce((n, v) => n + v, 0), d.length); };
     const baris = (k, nama) => Object.entries(kelompok(a, k)).map(([n, x]) => ({ n, rit: x.length, s: x.filter(r => r.shift === 'Siang').length, ton: jml(x, 'netto') / 1000, min: Math.min(...x.map(r => r.netto)) / 1000, max: Math.max(...x.map(r => r.netto)) / 1000, lama: lama(x), ket: nama ? nama(n) : '' })).sort((p, q) => q.ton - p.ton);
     const tabel = (j, h, b) => `<section class="lap"><h2>${j}</h2><div class="gulir"><table><thead><tr><th>${h}</th><th class="n">Rit siang</th><th class="n">Rit malam</th><th class="n">Tonase</th><th class="n">Porsi</th><th class="n">Rata-rata/rit</th><th class="n">Teringan</th><th class="n">Terberat</th><th class="n">Menit masuk–keluar</th></tr></thead><tbody>${b.map(r => `<tr><td>${esc(r.n)}${r.ket ? ` <small>${esc(r.ket)}</small>` : ''}</td><td class="n">${angka(r.s)}</td><td class="n">${angka(r.rit - r.s)}</td><td class="n">${angka(r.ton, 1)}</td><td class="n">${angka(r.ton / ton * 100, 1)}%</td><td class="n">${angka(r.ton / r.rit, 1)}</td><td class="n">${angka(r.min, 1)}</td><td class="n">${angka(r.max, 1)}</td><td class="n">${angka(r.lama, 0)}</td></tr>`).join('')}</tbody></table></div></section>`;
-    w.innerHTML = `<section class="utama2"><div class="panel"><h2>Batubara</h2><p class="besar">${angka(ton)} <small>ton netto</small></p><p>${hari > 1 ? `Rata-rata ${angka(ton / hari)} ton/hari dari ${hari} hari.` : tgl(a[0].tanggal)}</p></div>
+    w.innerHTML = `<section class="utama2"><div class="panel"><h2>Batubara</h2><p class="besar"><span data-naik="cg" data-n="${ton}">${angka(ton)}</span> <small>ton netto</small></p><p>${hari > 1 ? `Rata-rata ${angka(ton / hari)} ton/hari dari ${hari} hari.` : tgl(a[0].tanggal)}</p></div>
       <div class="enam">${kpi(angka(a.length), 'Total ritase')}${kpi(`${angka(ton / a.length, 1)} t`, 'Rata-rata per rit')}${kpi(new Set(a.map(r => r.unit)).size, 'Unit DT')}${kpi(`${angka(ton / jam)} t/jam`, 'Per jam kerja')}${kpi(`${puncak.x}:00`, 'Jam puncak')}${kpi(`${angka(puncak.v)} t`, 'Tonase jam puncak')}</div></section>
       ${f.fh ? '' : `<section class="dua">${SHIFT.map(x => { const y = a.filter(r => r.shift === x), t = jml(y, 'netto') / 1000; return `<div class="panel"><h2><span class="${x === 'Siang' ? 'w-cg' : 'w-ob'}">Shift ${x.toLowerCase()} (${x === 'Siang' ? '07–17' : '19–05'})</span><small>${angka(t / ton * 100, 1)}% dari total</small></h2><p class="besar sedang ${x === 'Siang' ? 'w-cg' : 'w-ob'}">${angka(t)} <small>ton</small></p><div class="rel"><i style="width:${t / ton * 100}%;background-color:${WARNA_SHIFT[x]}"></i></div><p class="ket">${angka(y.length)} ritase, ${new Set(y.map(r => r.unit)).size} unit DT, ${angka(t / hari / 11)} ton/jam</p></div>`; }).join('')}</section>`}
       <section class="dua lebar"><div class="panel"><h2>Rata-rata tonase per jam<small>menurut jam masuk timbangan</small></h2><div class="g"></div><p class="legenda"><span><i style="background:var(--cg)"></i>Siang</span><span><i style="background:var(--ob)"></i>Malam</span></p><p class="ket">Rata-rata per hari dari ${hari} hari.${tanpa ? ` ${tanpa} ritase tanpa jam masuk tidak ikut di grafik.` : ''}</p>${hari > 1 ? '<h2 class="jarak">Tonase per hari</h2><div class="g"></div>' : ''}</div>
       <div class="panel"><h2>Per kontraktor<small>tonase</small></h2>${baris('k').map(r => `<div class="kapal"><p><b>${esc(r.n)}</b><span>${angka(r.ton)} t</span></p><div class="rel"><i style="width:${r.ton / ton * 100}%;background-color:var(--utama)"></i></div><small>${angka(r.rit)} rit, ${angka(r.ton / ton * 100, 1)}%</small></div>`).join('')}</div></section>`
       + tabel('Kontraktor', 'Kontraktor', baris('k')) + tabel('Digger', 'Digger', baris(r => r.digger || 'Tidak tercatat')) + tabel('Unit dump truck', 'Unit', baris('unit', milik));
-    const [g1, g2] = $$('.g', w); g1.innerHTML = grafikHarian(perJam, 0, WARNA.cg, 'ton', g1.clientWidth);
+    gerakAngka(w); const [g1, g2] = $$('.g', w); g1.innerHTML = grafikHarian(perJam, 0, WARNA.cg, 'ton', g1.clientWidth);
     if (g2) { const seri = []; for (const t = new Date(S.dari + 'T00:00:00'); isoLokal(t) <= S.sampai && seri.length < 62; t.setDate(t.getDate() + 1)) { const i = isoLokal(t); seri.push({ x: t.getDate(), id: i, nama: tgl(i), v: jml(a.filter(r => r.tanggal === i), 'netto') / 1000 }); } g2.innerHTML = grafikHarian(seri, 0, WARNA.cg, 'ton', g2.clientWidth); }
   };
   const ambil = async () => {

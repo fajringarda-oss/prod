@@ -15,7 +15,8 @@ async function api(aksi, isi = {}) {
 async function kirimApi(aksi, isi) {
   if (DEMO) return Demo.jalankan(aksi, isi);
   if (!CONFIG.API_URL) throw new Error('API_URL di js/config.js belum diisi.');
-  const henti = new AbortController(), jam = setTimeout(() => henti.abort(), 60000);
+  // Impor menulis ulang tabel dan bisa lebih dari satu menit. Batas Apps Script sendiri 6 menit.
+  const henti = new AbortController(), jam = setTimeout(() => henti.abort(), aksi === 'impor' ? 360000 : 60000);
   let j;
   try {
     const r = await fetch(CONFIG.API_URL, {

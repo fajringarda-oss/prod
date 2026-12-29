@@ -452,11 +452,16 @@ async function susunRencana(hasil, pit, gagal) {
     r.baris = r.h.tanggal.map(t => {
       const b = hit(r.h.tabel, t), l = hit(lama, t), beda = b.map((v, i) => Math.abs(v - l[i]) > .5);
       // Bukan hanya total: isi tiap baris ikut dibandingkan, supaya koreksi digger atau unit juga terlihat.
-      const cek = r.tabel.map(x => { const saring = a => (a || []).filter(y => y.tanggal === t && (!r.hanya?.[x] || y.material === r.hanya[x])); return { x, n: saring(lama[x]).length, ...bandingBaris(x, saring(lama[x]), saring(r.h.tabel[x])) }; });
+      const cek = r.tabel.map(x => { const saring = a => (a || []).filter(y => y.tanggal === t && (!r.hanya?.[x] || y.material === r.hanya[x])); return { x, n: saring(lama[x]).length, ...bandingBaris(x, saring(lama[x]), x === 'JamAlat' && S.versi >= 2 ? gabungJam(saring(lama[x]), saring(r.h.tabel[x])) : saring(r.h.tabel[x])) }; });
       const ubah = cek.filter(c => !c.sama);
       return { t, b, l, beda, ubah: ubah.map(c => SKEMA[c.x].judul.toLowerCase()), st: !cek.some(c => c.n) ? 'Baru' : !ubah.length ? 'Sama' : ubah.every(c => c.lengkap) ? 'Melengkapi' : 'Berbeda' };
     }); });
   return renc.filter(r => r.baris.length);
+}
+// Hasil akhir jam alat bila diimpor, sama dengan aturan server: baris yang tidak ada di Excel tetap, HM kosong tidak menghapus HM lama.
+function gabungJam(lama, baru) {
+  const kunci = r => r.shift + '|' + r.unit, ada = new Map(lama.map(r => [kunci(r), r])), kosong = v => v === '' || v == null;
+  return baru.map(r => { const l = ada.get(kunci(r)); ada.delete(kunci(r)); return l && kosong(r.hm_akhir) && !kosong(l.hm_akhir) ? { ...r, hm_awal: l.hm_awal, hm_akhir: l.hm_akhir } : r; }).concat([...ada.values()]);
 }
 // sama: isi baris identik. lengkap: semua baris lama masih ada, yang baru hanya menambah baris atau mengisi kolom kosong.
 function bandingBaris(tabel, lama, baru) {
@@ -480,14 +485,16 @@ function tinjau(renc, gagal) {
   $('#simpanX').onclick = async () => {
     const rencana = bagian.map((b, i) => [renc[i], pilih(b)]), master = [], jadi = new Set(); $('#simpanX').disabled = true; $$('input', w).forEach(i => i.disabled = true);
     try {
-      for (const [r, t] of rencana) for (let i = 0; i < t.length; i += 7) {
-        const s = t.slice(i, i + 7); $('#maju').textContent = `Menyimpan ${r.judul}, ${tgl(s[0])} sampai ${tgl(s.at(-1))}…`;
+      // Mulai dari tanggal terbaru, supaya data hari terakhir masuk lebih dulu bila koneksi terputus di tengah jalan.
+      const antre = rencana.flatMap(([r, t]) => { const b = [...t].sort().reverse(); return Array.from({ length: Math.ceil(b.length / 7) }, (_, i) => [r, b.slice(i * 7, i * 7 + 7).reverse()]); });
+      for (const [n, [r, s]] of antre.entries()) {
+        $('#maju').textContent = `Menyimpan bagian ${n + 1} dari ${antre.length}: ${r.judul}, ${tgl(s[0])}${s.length > 1 ? ' sampai ' + tgl(s.at(-1)) : ''}. Bisa sampai 2 menit per bagian, jangan tutup halaman ini.`;
         master.push(...(await kirimImpor(r, s)).master); s.forEach(x => jadi.add(x));
       }
       S.master = (await api('awal')).master;
       const a = [...jadi].sort().at(-1); S.bulan = a.slice(0, 7); S.hari = '';
       w.innerHTML = `<div class="kosong-hal"><p><b>${jadi.size} hari tersimpan.</b>${master.length ? ` Data baru di Pengaturan: ${esc(master.join(', '))}.` : ''}</p><a class="tombol utama" href="#dasbor">Lihat dasbor</a></div>`;
-    } catch (x) { if (x.kode === 'SESI') return tangani(x); $('#maju').innerHTML = `<span class="salah-teks">${jadi.size ? 'Sebagian sudah tersimpan. ' : ''}${esc(x.message)}</span>`; $$('input', w).forEach(i => i.disabled = false); segar(); }
+    } catch (x) { if (x.kode === 'SESI') return tangani(x); $('#maju').innerHTML = `<span class="salah-teks">${jadi.size ? `Baru ${jadi.size} hari yang tersimpan, sisanya belum. ` : ''}${esc(x.message)}${x.kode === 'JARINGAN' ? ' Bagian terakhir mungkin tetap tersimpan. Unggah lagi file yang sama; tanggal yang sudah masuk akan bertanda Sama.' : ''}</span>`; $$('input', w).forEach(i => i.disabled = false); segar(); }
   };
 }
 function kirimImpor({ h, tabel, hanya }, s) {

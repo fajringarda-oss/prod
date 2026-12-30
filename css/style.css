@@ -94,6 +94,9 @@ dialog h2{font-size:22px;font-weight:800;margin-bottom:16px}.isian{display:grid;
 .kapal2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-bottom:14px}.lambung{height:30px;margin:12px 0 10px;background:var(--rel);box-shadow:inset 0 1px 3px var(--bayang);border-radius:4px 4px 18px 18px;overflow:hidden}.lambung i{display:block;height:100%;background-color:var(--cg)}
 .saring .berkas{width:min(420px,100%)}input[type=file]{padding:6px}.catatan summary{font-weight:600;cursor:pointer}.catatan ul{margin:8px 0 0;padding-left:20px}.cek{width:auto}.cek input{width:20px;height:20px;min-height:0;margin:0}.lama{display:block;text-decoration:line-through}.kaki.kiri{justify-content:flex-start;align-items:center}
 .rinci{display:block;white-space:normal;min-width:150px}
+/* unit run: satu keping per dump truck, garis kirinya warna shift */
+.unitrun{margin-bottom:18px}.unitrun .panel>.ket{margin-bottom:4px}.ur{margin-top:12px}.ur h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin:0 0 7px;font-size:14px;font-weight:600}.ur h3 span{margin-left:auto;font-weight:400;font-size:13px;color:var(--redup)}
+.ur ul{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}.ur li{padding:4px 9px;border:1px solid var(--garis);border-left:3px solid var(--ob);border-radius:6px;background:var(--latar);font-size:13px;white-space:nowrap;color:var(--redup);font-variant-numeric:tabular-nums}.cg .ur li{border-left-color:var(--cg)}.ur li b{color:var(--tinta);font-weight:600}
 /* performa alat: tiap vendor satu halaman A4 mendatar saat dicetak */
 .lembar{margin-bottom:32px}.kop{margin-bottom:10px}.kop .pt{display:none}.kop h2{margin-bottom:2px}.lembar .ket{margin:6px 0 0;font-size:13px}
 .ttd>div{text-align:center}.ttd p{margin:0}.ttd p+p{margin-top:52px;border-top:1px solid currentColor;padding-top:4px}

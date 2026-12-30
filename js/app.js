@@ -118,12 +118,13 @@ const MINTA = {
   dasbor: () => ({ dari: S.bulan + '-01', sampai: S.bulan + '-' + akhirBulan(S.bulan), ringkas: true, saldo: true, dasbor: true, tabel: ['Produksi', 'Hauling', 'JamAlat', 'Solar', 'Cuaca', 'MutasiStok', 'MasukSolar'] }),
   coal: () => ({ dari: S.dari, sampai: S.sampai, tabel: ['Timbangan'], ringkas: true }),
   barging: () => ({ dari: S.dari, sampai: S.sampai, tabel: ['MutasiStok'], ringkas: true, saldo: true }),
+  catatan: () => ({ dari: S.dari, sampai: S.sampai, tabel: ['JamAlat'] }),
   laporan: () => ({ dari: S.dari, sampai: S.sampai, ringkas: true, saldo: true, tabel: ['Produksi', 'Hauling', 'JamAlat', 'Solar', 'Cuaca', 'MutasiStok'] })
 };
 // Setelah halaman pertama tampil, halaman ringkasan lain diambil satu per satu supaya klik pertamanya juga cepat.
 async function siapkanLain() {
   if (S.siap === Simpanan.versi) return; S.siap = Simpanan.versi;
-  for (const h of ['coal', 'barging', 'laporan']) {
+  for (const h of ['coal', 'barging', 'laporan', 'catatan']) {
     const isi = MINTA[h](), k = JSON.stringify(isi), v = Simpanan.versi;
     if (Simpanan.isi.has(k)) continue;
     try { const d = await minta(isi); if (v !== Simpanan.versi || !S.user) return; simpanDi(k, d); } catch { return; }
@@ -595,20 +596,21 @@ function hitungPerforma(baris, jamHari) {
 }
 function dataPerforma(d) {
   const tanggal = [...new Set(d.JamAlat.map(r => r.tanggal))].sort(); if (!tanggal.length) return null;
-  const awal = tanggal[0], akhir = tanggal.at(-1), hari = Math.round((Date.parse(akhir) - Date.parse(awal)) / 864e5) + 1, milik = kontraktorDari(), jenis = Object.fromEntries(S.master.Unit.map(u => [u.kode, u.jenis]));
+  const awal = tanggal[0], akhir = tanggal.at(-1), hari = Math.round((Date.parse(akhir) - Date.parse(awal)) / 864e5) + 1, milik = kontraktorDari(), jenis = Object.fromEntries(S.master.Unit.map(u => [u.kode, u.jenis])), model = Object.fromEntries(S.master.Unit.map(u => [u.kode, u.model]));
   // Solar sesudah tanggal HM terakhir tidak dihitung supaya fuel ratio tidak naik semu.
   const solar = kelompok(d.Solar.filter(r => r.tanggal >= awal && r.tanggal <= akhir), 'unit'), jam = kelompok(d.JamAlat, 'unit'), semuaTgl = Array.from({ length: hari }, (_, i) => new Date(Date.parse(awal) + i * 864e5).toISOString().slice(0, 10));
   const urut = u => { const i = JENIS.indexOf(jenis[u]); return i < 0 ? 99 : i; };
-  const unit = Object.keys(jam).sort((a, b) => urut(a) - urut(b) || a.localeCompare(b, 'id', { numeric: true })).map(u => { const x = { u, jenis: jenis[u] || '', w: jml(jam[u], 'jam_kerja'), r: jml(jam[u], 'breakdown'), l: jml(solar[u] || [], 'liter') }; return { ...x, ...hitungPerforma([x], 24 * hari) }; });
+  const unit = Object.keys(jam).sort((a, b) => urut(a) - urut(b) || a.localeCompare(b, 'id', { numeric: true })).map(u => { const x = { u, jenis: jenis[u] || '', model: model[u] || '', jam: jam[u], solar: solar[u] || [], w: jml(jam[u], 'jam_kerja'), r: jml(jam[u], 'breakdown'), l: jml(solar[u] || [], 'liter') }; return { ...x, ...hitungPerforma([x], 24 * hari) }; });
   const vendor = Object.entries(kelompok(unit, x => milik(x.u))).sort((a, b) => a[0].localeCompare(b[0], 'id')).map(([nama, a]) => {
     const isi = new Set(a.flatMap(x => jam[x.u]).filter(r => r.jam_kerja > 0).map(r => r.tanggal));
     return { nama, unit: a, jumlah: hitungPerforma(a, 24 * hari), tanpaHm: a.filter(x => !x.w).map(x => x.u), kosong: isi.size ? semuaTgl.filter(t => !isi.has(t)) : [] };
   });
-  return { awal, akhir, hari, vendor, semua: hitungPerforma(unit, 24 * hari) };
+  return { awal, akhir, hari, vendor, giat: Ab.kegiatan(d), semua: hitungPerforma(unit, 24 * hari) };
 }
 async function halPerforma() {
-  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Performa alat</h1><p>PA, MA, UA, EU, dan fuel ratio tiap vendor per unit</p></div></div><div class="saring">${saringTgl()}<label>Vendor<select id="vendor"></select></label><button id="csv">Unduh CSV</button><button class="utama" id="cetak">Cetak / simpan PDF</button></div><div id="badan"></div>`;
-  let p = null; const terpilih = () => p.vendor.filter(v => !S.vendor || v.nama === S.vendor);
+  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Performa alat</h1><p>PA, MA, UA, EU, dan fuel ratio tiap vendor per unit</p></div></div><div class="saring">${saringTgl()}<label>Tampilan<select id="tampil"><option value="unit">Lembar per unit</option><option value="rekap" ${S.tampil === 'rekap' ? 'selected' : ''}>Rekap vendor</option></select></label><label>Vendor<select id="vendor"></select></label><label id="lunit">Unit<select id="unitab"></select></label><button id="csv">Unduh CSV</button><button class="utama" id="cetak">Cetak / simpan PDF</button></div><div id="badan"></div>`;
+  let p = null, catatan = null; const rekap = () => S.tampil === 'rekap', terpilih = () => p.vendor.filter(v => !S.vendor || v.nama === S.vendor);
+  const unitAb = () => terpilih().flatMap(v => v.unit.filter(x => !S.unitAb || x.u === S.unitAb).map(x => [v, x]));
   const KEPALA = ['Kerja', 'Standby', 'Breakdown', 'Total jam', 'PA (%)', 'MA (%)', 'UA (%)', 'EU (%)', 'Solar (L)', 'Fuel ratio (L/jam)'], KOL = ['w', 's', 'r', 't', 'pa', 'ma', 'ua', 'eu', 'l', 'fr'], DES = [2, 2, 2, 2, 2, 2, 2, 2, 0, 2];
   const tetap = (n, d) => n == null ? '–' : n.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d }), sel = x => KOL.map((k, i) => `<td class="n">${tetap(x[k], DES[i])}</td>`).join('');
   const lembar = (judul, kepala, baris, kaki, x, bawah = '') => `<section class="lap lembar"><header class="kop"><p class="pt">${esc(CONFIG.NAMA_PERUSAHAAN)}</p><h2>${judul}</h2><p>Periode ${tgl(p.awal)} sampai ${tgl(p.akhir)} (${p.hari} hari)</p></header>
@@ -619,15 +621,37 @@ async function halPerforma() {
     if (!p) { $('#badan').innerHTML = '<div class="kosong-hal"><p>Belum ada jam alat (HM) pada rentang ini.</p></div>'; return; }
     if (!p.vendor.some(v => v.nama === S.vendor)) S.vendor = '';
     $('#vendor').innerHTML = `<option value="">Semua vendor</option>${p.vendor.map(v => `<option ${v.nama === S.vendor ? 'selected' : ''}>${esc(v.nama)}</option>`).join('')}`;
+    $('#lunit').hidden = rekap();
+    if (!rekap()) {
+      if (!terpilih().some(v => v.unit.some(x => x.u === S.unitAb))) S.unitAb = '';
+      $('#unitab').innerHTML = `<option value="">Semua unit</option>${terpilih().map(v => `<optgroup label="${esc(v.nama)}">${v.unit.map(x => `<option ${x.u === S.unitAb ? 'selected' : ''}>${esc(x.u)}</option>`).join('')}</optgroup>`).join('')}`;
+      const L = unitAb().flatMap(([v, x]) => Ab.perBulan(p.awal, p.akhir).map(h => Ab.lembar(v, x, h, p.giat)));
+      $('#badan').innerHTML = `<p class="ket abket">${L.length} lembar, satu halaman A4 per unit. Nama vendor dan nama penanda tangan bisa diketik langsung di lembarnya, cukup sekali, lalu tersimpan di browser ini.</p>${terpilih().some(v => v.kosong.length) ? `<p class="ket abket awas">Belum ada HM: ${terpilih().filter(v => v.kosong.length).map(v => `${esc(v.nama)} tanggal ${v.kosong.map(t => +t.slice(8)).join(', ')}`).join('; ')}. Jamnya terhitung standby, sedangkan solarnya tetap dihitung, jadi UA bisa terlalu rendah dan FR terlalu tinggi.</p>` : ''}<div class="abgulir">${L.join('')}</div>`;
+      return;
+    }
     const ket = v => (v.kosong.length ? `<p class="ket">Tanggal tanpa HM: ${v.kosong.map(tgl).join(', ')}. Jamnya terhitung standby, sedangkan solarnya tetap dihitung, jadi UA dan EU bisa terlalu rendah dan fuel ratio terlalu tinggi.</p>` : '') + (v.tanpaHm.length ? `<p class="ket">Tanpa HM pada periode ini, jadi hanya PA yang dihitung: ${v.tanpaHm.map(esc).join(', ')}.</p>` : '');
     $('#badan').innerHTML = (S.vendor || p.vendor.length < 2 ? '' : lembar('Rekap performa alat per vendor', ['Vendor', 'Unit'], p.vendor.map(v => `<tr><td>${esc(v.nama)}</td><td>${v.unit.length}</td>${sel(v.jumlah)}</tr>`).join(''), 'Semua vendor', p.semua, '<p class="ket">Hanya unit yang punya catatan di Jam alat.</p>' + rumus + ttd))
       + terpilih().map(v => lembar(`Performa alat ${esc(v.nama)}`, ['No', 'Unit', 'Jenis'], v.unit.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.u)}</td><td>${esc(x.jenis)}</td>${sel(x)}</tr>`).join(''), `Jumlah ${v.unit.length} unit`, v.jumlah, ket(v) + rumus + ttd)).join('');
   };
-  const ambil = async () => { const d = await muatRentang($('#badan'), MINTA.laporan()); if (!d) return; p = dataPerforma(d); gambar(); };
+  // Angka tampil dulu dari data laporan. Catatan per shift menyusul karena server tidak mengirimnya di data ringkas.
+  const pasangCatatan = (d, c) => { const m = new Map(c.JamAlat.map(r => [Ab.kunci(r), r])); d.JamAlat.forEach(r => { const x = m.get(Ab.kunci(r)); if (x) { r.catatan = x.catatan; r.operator = x.operator; } }); };
+  const ambil = async () => {
+    const d = await muatRentang($('#badan'), MINTA.laporan()); if (!d) return;
+    const no = S.urut, isi = MINTA.catatan(), k = JSON.stringify(isi), ada = Simpanan.isi.get(k), v = Simpanan.versi;
+    if (ada) pasangCatatan(d, JSON.parse(ada.teks));
+    p = dataPerforma(d); gambar();
+    if (!p || ada && Date.now() - ada.t < 15000) return;
+    catatan = minta(isi).then(c => {
+      if (v !== Simpanan.versi) return; const sama = ada?.teks === JSON.stringify(c); simpanDi(k, c);
+      if (sama || no !== S.urut || S.hal !== 'performa') return; pasangCatatan(d, c); if (!rekap()) gambar();
+    }).catch(e => { if (no === S.urut && S.user) e.kode === 'SESI' ? tangani(e) : info('Catatan per shift belum bisa dimuat. ' + e.message, true); });
+  };
   pasangTgl(ambil); $('#vendor').onchange = e => { S.vendor = e.target.value; if (p) gambar(); };
+  $('#tampil').onchange = e => { S.tampil = e.target.value; if (p) gambar(); }; $('#unitab').onchange = e => { S.unitAb = e.target.value; gambar(); };
   // Judul halaman menjadi nama file PDF.
-  $('#cetak').onclick = () => { if (!p) return info('Belum ada data untuk dicetak.', true); const j = document.title; document.title = `Performa alat ${S.vendor || 'semua vendor'} ${p.awal} sd ${p.akhir}`; addEventListener('afterprint', () => { document.title = j; }, { once: true }); print(); };
-  $('#csv').onclick = () => p ? unduhCsv('performa-alat', ['Vendor', 'Unit', 'Jenis', ...KEPALA], terpilih().flatMap(v => v.unit.map(x => [v.nama, x.u, x.jenis, ...KOL.map(k => x[k] == null ? '' : Math.round(x[k] * 100) / 100)]))) : info('Belum ada data untuk diunduh.', true);
+  $('#cetak').onclick = async () => { if (!p) return info('Belum ada data untuk dicetak.', true); if (!rekap()) await Promise.all([catatan, document.fonts.ready]); const j = document.title; document.title = `${rekap() ? 'Performa alat' : 'AB'} ${S.vendor || 'semua vendor'}${rekap() || !S.unitAb ? '' : ' ' + S.unitAb} ${p.awal} sd ${p.akhir}`; addEventListener('afterprint', () => { document.title = j; }, { once: true }); print(); };
+  $('#csv').onclick = () => p && !rekap() ? unduhCsv('ab-per-unit', ['Vendor', 'Unit', 'Tanggal', 'Shift', 'Operator', 'HM awal', 'HM akhir', 'Kerja', 'Breakdown', 'Standby', 'Solar per hari (L)', 'Remark'], unitAb().flatMap(([v, x]) => Ab.perBulan(p.awal, p.akhir).flatMap(h => Ab.baris(x, h, p.giat)).map(r => [v.nama, x.u, r.t, r.shift, r.operator, r.a ?? '', r.z ?? '', ...[r.w, r.b, r.s].map(n => Math.round(n * 100) / 100), r.l ?? '', r.ket])))
+    : p ? unduhCsv('performa-alat', ['Vendor', 'Unit', 'Jenis', ...KEPALA], terpilih().flatMap(v => v.unit.map(x => [v.nama, x.u, x.jenis, ...KOL.map(k => x[k] == null ? '' : Math.round(x[k] * 100) / 100)]))) : info('Belum ada data untuk diunduh.', true);
   await ambil();
 }
 

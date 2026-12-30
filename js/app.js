@@ -168,7 +168,7 @@ async function halDasbor() {
     if (!h.includes(S.hari)) S.hari = '';
     $('#ketbulan').textContent = h.length ? `${tgl(S.bulan)}, ${h.length} hari tercatat` : tgl(S.bulan);
     const chip = (t, atas, tengah, c, o, tinggi) => `<button class="hari" data-t="${t}"><u style="height:${tinggi}px"></u><small>${atas}</small><b>${tengah}</b><small>Batubara ${angka(c, 2)}</small><small>OB ${angka(o, 2)}</small></button>`;
-    $('#pita').innerHTML = h.length ? chip('', 'Semua tanggal', 'Satu bulan', vol(a, 'Batubara'), vol(a, 'Overburden'), 34) + h.map(t => { const x = new Date(t + 'T00:00:00'); return chip(t, x.toLocaleDateString('id-ID', { weekday: 'short' }), x.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }), cg(t), ob(t), Math.max(2, cg(t) / maks * 34)); }).join('') : '';
+    $('#pita').innerHTML = h.length ? chip('', 'Semua tanggal', 'Satu bulan', vol(a, 'Batubara'), vol(a, 'Overburden'), 28) + h.map(t => { const x = new Date(t + 'T00:00:00'); return chip(t, x.toLocaleDateString('id-ID', { weekday: 'short' }), x.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }), cg(t), ob(t), Math.max(2, cg(t) / maks * 28)); }).join('') : '';
     $$('.hari').forEach(b => b.onclick = () => S.pilihHari(b.dataset.t, true)); tandai(); geser();
   };
   const gambar = () => { if (!bln) return; d = posisi(bln, S.hari || S.bulan + '-' + akhirBulan(S.bulan)); gambarDasbor(d); };
@@ -212,8 +212,8 @@ function gambarDasbor(d) {
   const kpl = d.kapal.filter(k => k.aktif === 'Ya' && k.terisi > 0 && k.muatan).sort((a, b) => a.terisi / a.muatan - b.terisi / b.muatan);
   const g = (m, k, sat) => grafikHarian(seri(m), (k === 'ob' ? tOb : tCg) / hari, WARNA[k], sat, $('.g', w).clientWidth);
   const rit = m => jml(pr.filter(r => r.material === m), 'ritase'), rCg = rit('Batubara'), rOb = rit('Overburden'), unik = (a, k) => new Set(a.map(r => r[k]).filter(Boolean)).size, sdOb = vol(sdIni, 'Overburden'), sdCg = vol(sdIni, 'Batubara'), sd = `sampai ${tgl(akhir)}`;
-  w.innerHTML = `<section class="utama2"><div class="panel">${capai('Produksi batubara', 'Batubara', tCg, 'ton', 'cg')}${capai('Overburden', 'Overburden', tOb, 'BCM', 'ob')}</div>
-    <div class="enam">${kpi(angka(rCg), 'Ritase batubara')}${kpi(angka(rOb), 'Ritase OB')}${kpi(angka(bagi(ob, cg), 2), 'Stripping ratio')}${kpi(`${angka(bagi(cg, rCg), 2)} t`, 'Ton per rit batubara')}${kpi(`${angka(bagi(ob, rOb), 2)} BCM`, 'BCM per rit OB')}${kpi(`${unik(pr, 'excavator')} / ${unik(ha, 'unit')}`, 'Digger / DT bekerja')}</div></section>
+  w.innerHTML = `<section class="pit3d"><div class="panggung"></div><div class="panel">${capai('Produksi batubara', 'Batubara', tCg, 'ton', 'cg')}${capai('Overburden', 'Overburden', tOb, 'BCM', 'ob')}</div></section>
+    <section class="enam sebaris">${kpi(angka(rCg), 'Ritase batubara')}${kpi(angka(rOb), 'Ritase OB')}${kpi(angka(bagi(ob, cg), 2), 'Stripping ratio')}${kpi(`${angka(bagi(cg, rCg), 2)} t`, 'Ton per rit batubara')}${kpi(`${angka(bagi(ob, rOb), 2)} BCM`, 'BCM per rit OB')}${kpi(`${unik(pr, 'excavator')} / ${unik(ha, 'unit')}`, 'Digger / DT bekerja')}</section>
     <section class="empat">${S.hari ? kpi(`${angka(sdCg, 2)} t`, 'Batubara bulan berjalan', sd) + kpi(`${angka(sdOb, 2)} BCM`, 'OB bulan berjalan', sd) : kpi(`${angka(stok, 2)} t`, 'Stok batubara', sd) + kpi(`${angka(d.stokSolar)} L`, 'Stok solar', sd)}${kpi(angka(bagi(sdOb, sdCg), 2), 'SR bulan berjalan', sd)}${S.pit ? '' : kpi(angka(bagi(d.tahun.ob, d.tahun.batubara), 2), 'SR tahun berjalan', `${angka(d.tahun.ob, 2)} BCM, ${angka(d.tahun.batubara, 2)} t`)}</section>
     <section class="dua lebar"><div class="panel"><h2>Produksi batubara<small>ton per hari, klik batang untuk pindah tanggal</small></h2><div class="g"></div><h2>Overburden<small>BCM per hari</small></h2><div class="g"></div>${tOb || tCg ? '<p class="legenda"><span><i class="putus"></i>Target rata-rata per hari</span></p>' : ''}</div>
     <div class="panel"><h2>Stripping ratio</h2><p class="ket">Tebal lapisan = OB yang dikupas untuk 1 ton batubara.</p>${penampang(pits)}</div></section>
@@ -225,6 +225,8 @@ function gambarDasbor(d) {
     <div class="panel"><h2>Cuaca</h2><dl><dt>Hujan</dt><dd>${angka(jml(cu, 'hujan'), 2)} jam</dd><dt>Slippery</dt><dd>${angka(jml(cu, 'slippery'), 2)} jam</dd><dt>Curah hujan</dt><dd>${angka(jml(cu, 'curah'), 2)} mm</dd></dl><h2 class="jarak">Kesiapan alat</h2>${al.length ? `<table class="padat"><thead><tr><th>Jenis</th><th class="n">PA</th><th class="n">UA</th></tr></thead><tbody>${siapJenis.map(([j, h]) => `<tr><td><b>${j}</b><small>${h.n} unit tercatat</small></td><td class="n">${angka(h.pa, 2)}%</td><td class="n">${angka(h.ua, 2)}%</td></tr>`).join('')}</tbody></table>` : '<p class="ket">PA dan UA muncul setelah jam alat (HM) diisi.</p>'}</div></section>`;
   const [a, b] = $$('.g', w); a.innerHTML = g('Batubara', 'cg', 'ton'); b.innerHTML = g('Overburden', 'ob', 'BCM');
   $$('.sentuh', w).forEach(e => e.onclick = () => S.pilihHari(e.dataset.id));
+  const sCg = seri('Batubara'), sOb = seri('Overburden');
+  Pit3D.pasang($('.panggung', w), { hari: sCg.map((x, i) => ({ id: x.id, nama: x.nama, cg: x.v, ob: sOb[i].v })), pilih: S.hari, stok, klik: S.pilihHari });
   gerakAngka(w);
 }
 let jamUkur; addEventListener('resize', () => { clearTimeout(jamUkur); jamUkur = setTimeout(() => ['dasbor', 'fuel'].includes(S.hal) && S.ulang?.(), 200); });

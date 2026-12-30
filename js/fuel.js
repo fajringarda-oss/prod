@@ -52,7 +52,7 @@ async function halFuel() {
     if (!tgls.includes(S.hari)) S.hari = '';
     $('#ketbulan').textContent = `${tgl(S.bulan)}${tgls.length ? `, ${tgls.length} hari tercatat. Klik tanggal untuk menyaring.` : ''}`;
     const chip = (t, atas, tengah, l, tinggi) => `<button class="hari" data-t="${t}"><u style="height:${tinggi}px"></u><small>${atas}</small><b>${tengah}</b><small>${angka(l)} L</small></button>`;
-    $('#pita').innerHTML = tgls.length ? chip('', 'Semua tanggal', 'Satu bulan', jml(d.Solar, 'liter'), 34) + tgls.map(t => { const x = new Date(t + 'T00:00:00'), l = jml(per[t], 'liter'); return chip(t, x.toLocaleDateString('id-ID', { weekday: 'short' }), x.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }), l, Math.max(3, l / maks * 34)); }).join('') : '';
+    $('#pita').innerHTML = tgls.length ? chip('', 'Semua tanggal', 'Satu bulan', jml(d.Solar, 'liter'), 28) + tgls.map(t => { const x = new Date(t + 'T00:00:00'), l = jml(per[t], 'liter'); return chip(t, x.toLocaleDateString('id-ID', { weekday: 'short' }), x.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }), l, Math.max(3, l / maks * 28)); }).join('') : '';
     $$('.hari').forEach(b => b.onclick = () => S.pilihHari(b.dataset.t, true)); tandai(); geser(); gambar(); siapkanLain();
   };
   $('#bulan').onchange = e => { if (/^\d{4}-\d{2}$/.test(e.target.value)) { S.bulan = e.target.value; ambil(); } };

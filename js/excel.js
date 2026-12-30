@@ -98,10 +98,10 @@ const Excel = (() => {
         tambah(h, 'MutasiStok', { tanggal: tb, stockpile: sp, arah: 'Keluar', tonase: b3(v), asal_tujuan: nama, kapal: mv, dokumen: '', catatan: '' }); });
     }
     // HM dan breakdown per shift
-    const jam = {}, kunci = (d, s, u) => `${d}|${s}|${u}`;
+    const jam = {}, orang = {}, kunci = (d, s, u) => `${d}|${s}|${u}`;
     ['HM A2B', 'HM DT'].forEach(n => { const w = S[n]; if (!w) return;
       for (let c = 5; c < 400; c += 5) { const u = unitBaku(sel(w, 6, c)); if (!u) continue;
-        for (let r = 8; r <= 69; r++) { const d = num(sel(w, r, 2)), s = sel(w, r, 4) === 'NIGHT' ? 'Malam' : 'Siang', a = num(sel(w, r, c + 1)), z = num(sel(w, r, c + 2)), j = b3(num(sel(w, r, c + 3))); if (!hari.has(d) || !j) continue;
+        for (let r = 8; r <= 69; r++) { const d = num(sel(w, r, 2)), s = sel(w, r, 4) === 'NIGHT' ? 'Malam' : 'Siang', a = num(sel(w, r, c + 1)), z = num(sel(w, r, c + 2)), j = b3(num(sel(w, r, c + 3))), o = teks(sel(w, r, c)); if (hari.has(d) && o) orang[kunci(d, s, u)] ??= o; if (!hari.has(d) || !j) continue;
           if (j < 0 || j > 12.001) { h.peringatan.push(`${tg(d)} ${s}: HM ${u} tidak wajar (${a} ke ${z}), dilewati.`); continue; }
           jam[kunci(d, s, u)] ??= { a: b3(a), z: b3(z), j, b: 0, k: [] }; } } });
     const B = S.BD; let bdAkhir = 0, tanpa = 0;
@@ -115,7 +115,7 @@ const Excel = (() => {
     if (tanpa) h.peringatan.push(`${tanpa} baris breakdown dilewati karena kode unitnya tidak ada di BASE UNIT.`);
     let potong = 0; const asing = new Set();
     Object.entries(jam).forEach(([k, x]) => { const [d, shift, unit] = k.split('|'); if (!h.unit[unit]) { asing.add(unit); return; } if (x.j + x.b > 12.001) potong++; x.b = Math.min(12, x.b);
-      tambah(h, 'JamAlat', { tanggal: tg(+d), shift, unit, hm_awal: x.a, hm_akhir: x.z, breakdown: b3(x.b), catatan: [...new Set(x.k)].join('; ').slice(0, 480) }); });
+      tambah(h, 'JamAlat', { tanggal: tg(+d), shift, unit, hm_awal: x.a, hm_akhir: x.z, breakdown: b3(x.b), catatan: [...new Set(x.k)].join('; ').slice(0, 480), operator: orang[k] || '' }); });
     if (asing.size) h.peringatan.push(`HM dilewati karena unit tidak ada di BASE UNIT: ${[...asing].join(', ')}.`);
     if (potong) h.peringatan.push(`${potong} catatan breakdown tumpang tindih dengan HM (jumlahnya lebih dari 12 jam per shift). Dimasukkan apa adanya.`);
     if (adaHari.length && bdAkhir < Math.max(...adaHari)) h.peringatan.push(`Breakdown di sheet BD terakhir tanggal ${bdAkhir}. PA setelah tanggal itu akan terlihat terlalu tinggi.`);

@@ -38,7 +38,7 @@ const SKEMA = {
   JamAlat: { judul: 'Jam alat', satu: 'jam alat', ket: 'Hour meter dan breakdown per unit, per shift. Sisa jam dihitung sebagai standby.', f: [
     F.tanggal, F.shift, { n: 'unit', l: 'Unit', t: 'ref', r: 'Unit', w: 1 }, { n: 'hm_awal', l: 'HM awal', t: 'angka', min: 0 }, { n: 'hm_akhir', l: 'HM akhir', t: 'angka', min: 0 },
     { n: 'jam_kerja', l: 'Jam kerja', t: 'angka', hitung: 1, jumlah: 1 },
-    { n: 'breakdown', l: 'Breakdown (jam)', t: 'angka', w: 1, min: 0, max: 12, jumlah: 1 }, F.catatan] },
+    { n: 'breakdown', l: 'Breakdown (jam)', t: 'angka', w: 1, min: 0, max: 12, jumlah: 1 }, { n: 'operator', l: 'Operator', t: 'teks' }, F.catatan] },
   Target: { master: 1, judul: 'Target bulanan', satu: 'target', ket: 'Target OB dan batubara per pit, per bulan.', f: [
     { n: 'bulan', l: 'Bulan', t: 'bulan', w: 1, ulang: 1 }, F.pit,
     { n: 'target_ob', l: 'Target OB (BCM)', t: 'angka', w: 1, min: 0 }, { n: 'target_batubara', l: 'Target batubara (ton)', t: 'angka', w: 1, min: 0 }] },

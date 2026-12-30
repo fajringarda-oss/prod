@@ -1,6 +1,9 @@
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const angka = (n, d = 0) => n === null || n === undefined || !isFinite(n) ? '–' : Number(n).toLocaleString('id-ID', { maximumFractionDigits: d });
-const ringkas = n => n >= 1e6 ? angka(n / 1e6, 1) + ' jt' : n >= 1000 ? angka(n / 1000, 1) + ' rb' : angka(n);
+// Desimal selalu ditulis penuh supaya angka dalam satu kolom sejajar: 15.378,00.
+const angka = (n, d = 0) => n === null || n === undefined || !isFinite(n) ? '–' : Number(n).toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d });
+// Label sumbu grafik tetap ringkas: 2,5 rb.
+const singkat = n => n.toLocaleString('id-ID', { maximumFractionDigits: 1 });
+const ringkas = n => n >= 1e6 ? singkat(n / 1e6) + ' jt' : n >= 1000 ? singkat(n / 1000) + ' rb' : singkat(n);
 
 // Batang harian + garis target rata-rata per hari.
 function grafikHarian(data, target, warna, satuan, lebar) {
@@ -9,6 +12,7 @@ function grafikHarian(data, target, warna, satuan, lebar) {
   const lgk = [1, 2, 2.5, 5, 10].map(k => k * 10 ** Math.floor(Math.log10(maks / 5))).find(k => k * 5 >= maks) || maks / 5;
   const garis = Math.ceil(maks / lgk - 1e-9), puncak = lgk * garis, y = v => at + (T - at - ba) * (1 - v / puncak), petak = (L - ki - ka) / data.length, lb = Math.min(24, petak - 2);
   const besar = data.reduce((m, d) => d.v > m.v ? d : m, data[0]), adaPilih = data.some(d => d.redup);
+  const tulis = v => angka(v, satuan === 'liter' ? 0 : 2), muat = petak >= 6.4 * tulis(besar.v).length;
   let s = '<defs><linearGradient id="kilap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>';
   for (let i = 0; i <= garis; i++) s += `<line x1="${ki}" x2="${L - ka}" y1="${y(i * lgk)}" y2="${y(i * lgk)}" class="grid"/><text x="${ki - 6}" y="${y(i * lgk) + 4}" text-anchor="end">${ringkas(i * lgk)}</text>`;
   data.forEach((d, i) => {
@@ -17,10 +21,10 @@ function grafikHarian(data, target, warna, satuan, lebar) {
       const bentuk = `M${x},${y(0)}v${-(h - r)}q0,${-r} ${r},${-r}h${lb - 2 * r}q${r},0 ${r},${r}v${h - r}z`, pilih = adaPilih && !d.redup;
       s += `<g class="batang" style="transform-origin:0 ${y(0)}px;animation-delay:${i * 12}ms"${d.redup ? ' opacity=".4"' : ''}><path style="fill:${d.warna || warna}" d="${bentuk}"/><path class="lapis-kilap" d="${bentuk}"/></g>`;
       // Angka di atas batang: semua bila muat, selain itu hanya yang tertinggi dan yang dipilih.
-      if (petak >= 36 || pilih || (d === besar && !adaPilih)) s += `<text class="nilai${pilih ? ' pilih' : ''}" x="${x + lb / 2}" y="${y(d.v) - 5}" text-anchor="middle">${angka(d.v)}</text>`;
+      if (muat || pilih || (d === besar && !adaPilih)) s += `<text class="nilai${pilih ? ' pilih' : ''}" x="${Math.min(L - 3.2 * tulis(d.v).length, x + lb / 2)}" y="${y(d.v) - 5}" text-anchor="middle">${tulis(d.v)}</text>`;
     }
     if (data.length < 12 || i % Math.ceil(data.length / (L < 480 ? 6 : 11)) === 0) s += `<text x="${x + lb / 2}" y="${T - 6}" text-anchor="middle"${adaPilih && !d.redup ? ' class="pilih"' : ''}>${d.x}</text>`;
-    s += `<rect class="sentuh" data-id="${d.id}" x="${ki + petak * i}" y="${at}" width="${petak}" height="${T - at - ba}" data-tip="${esc(d.nama)}|${angka(d.v)} ${satuan}${target ? `|Target ${angka(target)} ${satuan}` : ''}"/>`;
+    s += `<rect class="sentuh" data-id="${d.id}" x="${ki + petak * i}" y="${at}" width="${petak}" height="${T - at - ba}" data-tip="${esc(d.nama)}|${tulis(d.v)} ${satuan}${target ? `|Target ${tulis(target)} ${satuan}` : ''}"/>`;
   });
   if (target) s += `<line x1="${ki}" x2="${L - ka}" y1="${y(target)}" y2="${y(target)}" class="garis-target"/>`;
   return `<svg class="grafik" viewBox="0 0 ${L} ${T}" width="${L}" height="${T}" role="img" aria-label="Grafik dalam ${satuan}">${s}</svg>`;

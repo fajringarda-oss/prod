@@ -81,7 +81,7 @@ const Panggung = (() => {
     langit.color.set(malam ? 0x6f8fb0 : 0xeaf3f2); langit.groundColor.set(malam ? 0x1a2226 : 0x9c8560); langit.intensity = malam ? 1.5 : 1.7;
     surya.color.set(malam ? 0x9fc0e6 : 0xfff0d2); surya.intensity = malam ? 1.7 : 3.1; surya.position.set(...(malam ? [-16, 26, 12] : [19, 26, 15]));
     kini.r.lampu.forEach(s => s.intensity = malam ? s.userData.kuat : 0); A.bahan.lampu.emissiveIntensity = malam ? 2.6 : 0; render.toneMappingExposure = malam ? 1.05 : 1;
-    kini.r.warnai?.(sorot);
+    kini.r.suasana?.({ surya, langit, malam }); kini.r.warnai?.(sorot);
   }
 
   function ukur() {
@@ -95,7 +95,7 @@ const Panggung = (() => {
   }
   // Jarak kamera dipilih supaya lebar dan tinggi maket selalu muat.
   function arahkan() {
-    const k = kini.r.kamera, m0 = 1 - (1 - masuk) ** 3, tan = Math.tan(kamera.fov * Math.PI / 360), j = Math.max(k.luas / (tan * (kamera.userData.luas || 1)), k.tinggi / tan) * (1 + .35 * (1 - m0)), s = sudut + (1 - m0) * -.7, m = miring + (1 - m0) * .25, [x, y, z] = k.pusat;
+    const k = kini.r.kamera, m0 = 1 - (1 - masuk) ** 3, tan = Math.tan(kamera.fov * Math.PI / 360), j = Math.max(k.luas / (tan * (kamera.userData.luas || 1)), k.tinggi / tan) * (1 + .35 * (1 - m0)), s = sudut + (1 - m0) * -.7 + (k.ayun && !seret && !diam.matches ? Math.sin(jam * .14) * k.ayun : 0), m = miring + (1 - m0) * .25, [x, y, z] = k.pusat;
     kamera.position.set(x + Math.sin(s) * Math.cos(m) * j, y + Math.sin(m) * j, z + Math.cos(s) * Math.cos(m) * j); kamera.lookAt(x, y, z);
   }
   function langkah(dt) {

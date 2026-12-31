@@ -466,8 +466,11 @@ async function halOb() {
       + (f.fk ? '' : tabel('Digger', 'Digger', dig)) + (kon.length ? tabel('Kontraktor hauling', 'Kontraktor', kon) + tabel('Unit dump truck', 'Unit', dt) : '');
     const seri = []; for (const t = new Date(S.dari + 'T00:00:00'); isoLokal(t) <= S.sampai && seri.length < 62; t.setDate(t.getDate() + 1)) { const i = isoLokal(t); seri.push({ x: t.getDate(), id: i, nama: tgl(i), v: jml(per[i] || [], 'volume') }); }
     $('.g', w).innerHTML = grafikHarian(seri, 0, WARNA.ob, 'BCM', $('.g', w).clientWidth);
-    const benda = (f.fk ? dt : dig).filter(x => x.v > 0), jenis = f.fk ? 'dump truck' : 'digger';
-    Panggung.pasang($('.panggung', w), 'kubus', { kunci: S.dari + S.sampai + f.fk, petunjuk: `Satu kubus = tanah yang ${f.fk ? 'diangkut satu dump truck' : 'dikupas satu digger'}, skala sebenarnya. Geser untuk memutar`, uraian: `Kubus tanah per ${jenis}: ${benda.slice(0, 5).map(x => `${x.n} ${angka(x.v, 2)} BCM`).join(', ')}. Angka lengkap ada di tabel di bawah.`, benda: benda.slice(0, 24).map(x => ({ nama: x.n, ket: f.fk ? '' : x.ket, v: x.v, rit: x.rit })) });
+    const benda = (f.fk ? dt : dig).filter(x => x.v > 0);
+    // Per digger: front muat, tumpukan sebanding BCM. Kontraktor dipilih: kubus per dump truck.
+    const teratas = benda.slice(0, 5).map(x => `${x.n} ${angka(x.v, 2)} BCM`).join(', ');
+    if (f.fk) Panggung.pasang($('.panggung', w), 'kubus', { kunci: S.dari + S.sampai + f.fk, petunjuk: 'Satu kubus = tanah yang diangkut satu dump truck, skala sebenarnya. Geser untuk memutar', uraian: `Kubus tanah per dump truck: ${teratas}. Angka lengkap ada di tabel di bawah.`, benda: benda.slice(0, 24).map(x => ({ nama: x.n, ket: '', v: x.v, rit: x.rit })) });
+    else Panggung.pasang($('.panggung', w), 'front', { kunci: S.dari + S.sampai, petunjuk: `${benda.length > 12 ? '12 digger terbesar. ' : ''}Besar tumpukan mengikuti BCM. Klik digger untuk rincian`, uraian: `Front muat OB per digger: ${teratas}. Angka lengkap ada di tabel di bawah.`, benda: benda.map(x => ({ nama: x.n, ket: x.ket, v: x.v, rit: x.rit, ritMud: jml(galiMud.filter(r => r.excavator === x.n), 'ritase') })) });
     gerakAngka(w);
   };
   const ambil = async () => {

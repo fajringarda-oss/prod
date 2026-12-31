@@ -4,56 +4,6 @@
    dan bila perlu label(), klik(o), kelas(o), warnai(sorot).
    Yang mengikuti data disebut di komentar tiap adegan; truk, excavator, dan kapal tunda yang bergerak hanya hiasan. */
 
-/* Dasbor. Tiap hari dua balok di jenjang pit: OB di jenjang atas, batubara di jenjang bawah, masing-masing dengan skalanya sendiri.
-   Kerucut di lantai pit mengikuti stok batubara. data: { hari: [{ id, nama, ob, cg }], pilih, stok, klik } */
-Panggung.adegan.pit = A => {
-  const { T, bahan: b } = A, BUKA = 1.86, JARI = { cg: 8.15, ob: 12.4 }, ALAS = { cg: 1.5, ob: 3 }, TINGGI = { cg: 4, ob: 5.2 }, akar = A.grup(), balok = [], tanggal = [], truk = []; let d;
-  // Jenjang: busur cincin yang ditebalkan. Tepi dalam sedikit bergerigi seperti dinding galian.
-  const jenjang = (dalam, luar, bawah, atas, m) => { const N = 56, t = []; for (let i = 0; i <= N; i++) { const a = -BUKA + 2 * BUKA * i / N; t.push([Math.sin(a) * luar, -Math.cos(a) * luar]); } for (let i = N; i >= 0; i--) { const a = -BUKA + 2 * BUKA * i / N, r = dalam + (A.acak(i + dalam * 7) - .5) * .22; t.push([Math.sin(a) * r, -Math.cos(a) * r]); } return A.tebalkan(t, bawah, atas, m); };
-  const bA = Math.acos(-7.6 / 17), dasar = Array.from({ length: 81 }, (_, i) => { const a = -bA + 2 * bA * i / 80; return [Math.sin(a) * 17, -Math.cos(a) * 17]; });
-  akar.add(A.tebalkan(dasar, -.55, 0, b.lantai), A.tebalkan(dasar, -.95, -.55, b.seam), A.tebalkan(dasar, -1.7, -.95, b.l3),
-    jenjang(6.5, 16.98, 0, .4, b.l3), jenjang(6.55, 16.95, .4, .85, b.seam), jenjang(6.7, 16.98, .85, 1.5, b.l1), jenjang(10.4, 16.95, 1.5, 2.2, b.l3), jenjang(10.55, 16.98, 2.2, 3, b.l2), jenjang(14.4, 16.95, 3, 3.6, b.l4), jenjang(14.55, 16.98, 3.6, 3.85, b.tanah),
-    A.pohon(34, i => A.letak(15.2 + A.acak(i + 50) * 1.3, -1.78 + 3.56 * i / 33 + (A.acak(i) - .5) * .06, 3.85)));
-  const satu = new T.BoxGeometry(1, 1, 1); satu.translate(0, .5, 0);
-  for (let i = 0; i < 31; i++) {
-    for (const k of ['cg', 'ob']) { const m = A.pasangBayang(new T.Mesh(satu, new T.MeshStandardMaterial({ roughness: .38, metalness: .08 }))); m.scale.set(k === 'cg' ? .66 : 1.02, .02, k === 'cg' ? 1.05 : 1.25); m.userData = { sasaran: 1, i, k, t: 0, v: 0 }; akar.add(m); balok.push(m); }
-    const p = A.papan(.72, .72, A.tulisan(i + 1)); p.userData = { sasaran: 1, i }; p.rotation.order = 'YXZ'; p.rotation.x = -Math.PI / 2; akar.add(p); tanggal.push(p);
-  }
-  const stok = A.gundukan(); stok.position.set(1.1, 0, .9); stok.userData.sasaran = 1; akar.add(stok);
-  const ex = A.excavator(); ex.g.scale.setScalar(1.25); ex.g.position.set(-3.9, 0, -3); ex.g.rotation.y = 2.3; akar.add(ex.g);
-  const jalur = A.lintasan([[-2.3, -3.6], [.6, -4.7], [3.6, -3.4], [4.9, -.4], [6, 3], [5, 5.6], [2, 6.3], [-2, 6.2], [-5.6, 5.4], [-6, 3], [-4.6, -.2]], 1.44); akar.add(jalur.g);
-  for (let i = 0; i < 4; i++) { const t = A.truk(); t.g.scale.setScalar(1.15); akar.add(t.g); truk.push(t); }
-  const m1 = A.menara(-3.6, 3.4, 2.4, [1, -2]), m2 = A.menara(6, -1.9, -.9, [-1, 1]); akar.add(m1.g, m2.g);
-  const hari = o => o === stok ? null : d.hari[o.userData.i], batang = (i, k) => balok[i * 2 + (k === 'ob' ? 1 : 0)];
-  return {
-    akar, lampu: [m1.s, m2.s], kamera: { luas: 19.3, tinggi: 10.2, pusat: [0, 1.6, -3.2] },
-    isi(data, baru) {
-      d = data; const n = d.hari.length, l = BUKA - .13, maks = { cg: Math.max(1, ...d.hari.map(h => h.cg)), ob: Math.max(1, ...d.hari.map(h => h.ob)) }, taruh = (o, r, y, i) => { const a = -l + 2 * l * (i + .5) / n; o.position.set(...A.letak(r, a, y)); o.rotation.y = -a; };
-      balok.forEach(m => { const u = m.userData, x = d.hari[u.i]; u.t = x && x[u.k] > 0 ? Math.max(.08, x[u.k] / maks[u.k] * TINGGI[u.k]) : 0; if (x) taruh(m, JARI[u.k], ALAS[u.k], u.i); else u.v = 0; if (baru) u.tunda = .35 + u.i * .024; });
-      tanggal.forEach((p, i) => { p.visible = i < n; if (p.visible) taruh(p, 7.12, 1.52, i); });
-      const s = d.stok > 0 ? Math.cbrt(d.stok / 80000) : 0; stok.visible = s > 0; stok.scale.set(2.1 * s, 1.9 * s, 2.1 * s);
-    },
-    warnai(sorot) {
-      const m = A.malam, h = sorot && hari(sorot), kena = h && (sorot.userData.k ? sorot : batang(sorot.userData.i, 'cg')), dasar = { cg: new T.Color(m ? 0xf0a52e : 0xe08e12), ob: new T.Color(m ? 0x7286ec : 0x3d50ad) }, redup = { cg: new T.Color(m ? 0xa8895a : 0xd3b784), ob: new T.Color(m ? 0x66719f : 0x9aa3c2) };
-      balok.forEach(x => { const { i, k } = x.userData, pilih = d.pilih && d.hari[i]?.id === d.pilih, w = d.pilih && !pilih ? redup[k] : dasar[k]; x.material.color.copy(w); x.material.emissive.copy(w); x.material.emissiveIntensity = x === kena ? .45 : pilih ? (m ? .6 : .25) : m ? .3 : 0; });
-      tanggal.forEach((p, i) => { const x = d.hari[i]; p.material.color.set(x && x.id === d.pilih ? 0xffc14d : m ? 0xe8e2d2 : 0x3a2f1f); p.material.opacity = x?.ob || x?.cg ? 1 : .4; });
-    },
-    langkah(dt, w) {
-      let gerak = false; balok.forEach(x => { if (A.kejar(x.userData, dt)) gerak = true; x.scale.y = Math.max(.001, x.userData.v); x.visible = x.userData.v > .01; });
-      truk.forEach((t, i) => { const p = (w * .021 + i / 4) % 1; jalur.taruh(t.g, p); t.isi.visible = p < .52; }); ex.gali(w); return gerak;
-    },
-    sasaran: () => [...balok.filter(x => x.visible), ...tanggal.filter(p => p.visible), stok],
-    tip(o) { const h = hari(o); return h ? `${h.nama}|OB ${angka(h.ob, 2)} BCM|Batubara ${angka(h.cg, 2)} ton` : `Stok batubara|${angka(d.stok, 2)} ton`; },
-    kelas: () => 'cg', puncak(o, v) { o.getWorldPosition(v); v.y += o === stok ? o.scale.y + .2 : .3; },
-    klik(o) { const h = hari(o); if (!h) return false; if (h.ob || h.cg) d.klik(h.id); return true; },
-    label() {
-      const di = (i, k) => v => { const x = batang(i, k); x.getWorldPosition(v); v.y += x.userData.v + .25; }, p = d.hari.findIndex(h => h.id === d.pilih), puncak = k => d.hari.reduce((m, h, i, a) => h[k] > a[m][k] ? i : m, 0);
-      if (p >= 0) return [{ html: `<b>${esc(d.hari[p].nama)}</b>`, di: di(p, 'ob') }];
-      return ['ob', 'cg'].map(k => [k, puncak(k)]).filter(([k, i]) => d.hari[i][k]).map(([k, i]) => ({ kelas: k, html: `<small>${k === 'ob' ? 'OB' : 'Batubara'} tertinggi, tgl ${i + 1}</small><b>${angka(d.hari[i][k], 2)} ${k === 'ob' ? 'BCM' : 'ton'}</b>`, di: di(i, k) }));
-    }
-  };
-};
-
 /* Coal getting. Lingkaran 24 jam di sekeliling timbangan: tinggi balok = rata-rata ton per jam, kiri shift siang, kanan shift malam.
    data: { jam: [{ x: '07', nama, v, malam }] } */
 Panggung.adegan.timbangan = A => {

@@ -226,8 +226,9 @@ function gambarDasbor(d) {
     <div class="panel"><h2>Cuaca</h2><dl><dt>Hujan</dt><dd>${angka(jml(cu, 'hujan'), 2)} jam</dd><dt>Slippery</dt><dd>${angka(jml(cu, 'slippery'), 2)} jam</dd><dt>Curah hujan</dt><dd>${angka(jml(cu, 'curah'), 2)} mm</dd></dl><h2 class="jarak">Kesiapan alat</h2>${al.length ? `<table class="padat"><thead><tr><th>Jenis</th><th class="n">PA</th><th class="n">UA</th></tr></thead><tbody>${siapJenis.map(([j, h]) => `<tr><td><b>${j}</b><small>${h.n} unit tercatat</small></td><td class="n">${angka(h.pa, 2)}%</td><td class="n">${angka(h.ua, 2)}%</td></tr>`).join('')}</tbody></table>` : '<p class="ket">PA dan UA muncul setelah jam alat (HM) diisi.</p>'}</div></section>`;
   const [a, b] = $$('.g', w); a.innerHTML = g('Batubara', 'cg', 'ton'); b.innerHTML = g('Overburden', 'ob', 'BCM');
   $$('.sentuh', w).forEach(e => e.onclick = () => S.pilihHari(e.dataset.id));
-  const sCg = seri('Batubara'), sOb = seri('Overburden');
-  Panggung.pasang($('.panggung', w), 'pit', { kunci: S.bulan + S.pit, petunjuk: 'Geser untuk memutar, klik balok untuk memilih tanggal', uraian: `Pit 3D: OB dan batubara per hari, ${tgls.length} hari tercatat. Tanggal juga bisa dipilih di deretan tanggal di atas.`, hari: sCg.map((x, i) => ({ id: x.id, nama: x.nama, cg: x.v, ob: sOb[i].v })), pilih: S.hari, stok, klik: S.pilihHari });
+  // Pit 3D: digger, dump truck, OB mud, dan hujan mengikuti tanggal atau bulan yang dipilih. Hujan hanya digambar untuk satu tanggal.
+  const galiMud = new Set(Excel.mud(pr, ha, CONFIG.OB_MUD).flatMap(m => m.digger.map(r => r.excavator))), digger = dig.map(k => ({ nama: k.n, ket: k.ket, ob: k.ob, cg: k.cg, rit: k.ro + k.rc, mud: galiMud.has(k.n) }));
+  Panggung.pasang($('.panggung', w), 'pit', { kunci: S.bulan + S.pit, petunjuk: 'Geser untuk memutar, klik digger untuk rincian', uraian: `Pit 3D: ${digger.length} digger dan ${unik(ha, 'unit')} dump truck bekerja. Letaknya hanya gambaran, angkanya ada di tabel alat gali.`, digger, dt: unik(ha, 'unit'), mud: ha.some(r => Excel.truckMud(r, CONFIG.OB_MUD)), hujan: S.hari ? jml(cu, 'curah') || jml(cu, 'hujan') : 0 });
   gerakAngka(w);
 }
 let jamUkur; addEventListener('resize', () => { clearTimeout(jamUkur); jamUkur = setTimeout(() => ['dasbor', 'fuel'].includes(S.hal) && S.ulang?.(), 200); });

@@ -1,7 +1,7 @@
 /* ---------- Pit 3D seperti foto udara ----------
    Lereng berjenjang, seam batubara, kolam sump, jalan hauling, dan hutan dibentuk dari satu peta ketinggian.
    data: { digger: [{ nama, ket, ob, cg, rit, mud }], dt, mud, hujan }. Digger terbesar menempati titik muat; jumlah dump truck mengikuti unit yang jalan; hujan turun bila hari itu hujan. */
-Panggung.adegan.pitasli = A => {
+Panggung.adegan.pit = A => {
   const { T, bahan: b } = A, X0 = -19, X1 = 19, Z0 = -16, Z1 = 13, DASAR = -5.4, AIR = -2.05, akar = A.grup(), kecil = innerWidth < 700, PAPAN = kecil ? 1.6 : 1.1;
   const jepit = (v, a = 0, z = 1) => Math.min(z, Math.max(a, v)), halus = (a, z, v) => { const t = jepit((v - a) / (z - a)); return t * t * (3 - 2 * t); }, campur = (a, z, t) => a + (z - a) * t;
   const acak2 = (i, j) => { const n = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return n - Math.floor(n); };

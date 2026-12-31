@@ -228,7 +228,7 @@ function gambarDasbor(d) {
   $$('.sentuh', w).forEach(e => e.onclick = () => S.pilihHari(e.dataset.id));
   // Pit 3D: digger, dump truck, OB mud, dan hujan mengikuti tanggal atau bulan yang dipilih. Hujan hanya digambar untuk satu tanggal.
   const galiMud = new Set(Excel.mud(pr, ha, CONFIG.OB_MUD).flatMap(m => m.digger.map(r => r.excavator))), digger = dig.map(k => ({ nama: k.n, ket: k.ket, ob: k.ob, cg: k.cg, rit: k.ro + k.rc, mud: galiMud.has(k.n) }));
-  Panggung.pasang($('.panggung', w), 'pit', { kunci: S.bulan + S.pit, petunjuk: 'Geser untuk memutar, klik digger untuk rincian', uraian: `Pit 3D: ${digger.length} digger dan ${unik(ha, 'unit')} dump truck bekerja. Letaknya hanya gambaran, angkanya ada di tabel alat gali.`, digger, dt: unik(ha, 'unit'), mud: ha.some(r => Excel.truckMud(r, CONFIG.OB_MUD)), hujan: S.hari ? jml(cu, 'curah') || jml(cu, 'hujan') : 0 });
+  Panggung.pasang($('.panggung', w), 'pit', { kunci: S.bulan + S.pit, petunjuk: 'Geser untuk memutar, klik digger atau sump', uraian: `Pit 3D: ${digger.length} digger dan ${unik(ha, 'unit')} dump truck bekerja. Letaknya hanya gambaran, angkanya ada di tabel alat gali.`, digger, dt: unik(ha, 'unit'), mud: ha.some(r => Excel.truckMud(r, CONFIG.OB_MUD)), hujan: S.hari ? jml(cu, 'curah') || jml(cu, 'hujan') : 0 });
   gerakAngka(w);
 }
 let jamUkur; addEventListener('resize', () => { clearTimeout(jamUkur); jamUkur = setTimeout(() => ['dasbor', 'fuel'].includes(S.hal) && S.ulang?.(), 200); });

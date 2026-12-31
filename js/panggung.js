@@ -80,6 +80,8 @@ const Panggung = (() => {
     malam = document.documentElement.dataset.theme === 'gelap';
     langit.color.set(malam ? 0x6f8fb0 : 0xeaf3f2); langit.groundColor.set(malam ? 0x1a2226 : 0x9c8560); langit.intensity = malam ? 1.5 : 1.7;
     surya.color.set(malam ? 0x9fc0e6 : 0xfff0d2); surya.intensity = malam ? 1.7 : 3.1; surya.position.set(...(malam ? [-16, 26, 12] : [19, 26, 15]));
+    // Maket yang lebar menggeser matahari dan melebarkan daerah bayangan.
+    { const [x, r] = kini.r.bayang || [0, 21], k = surya.shadow.camera; surya.position.x += x; surya.target.position.x = x; if (k.right !== r) { Object.assign(k, { left: -r, right: r, top: r, bottom: -r }); k.updateProjectionMatrix(); } }
     kini.r.lampu.forEach(s => s.intensity = malam ? s.userData.kuat : 0); A.bahan.lampu.emissiveIntensity = malam ? 2.6 : 0; render.toneMappingExposure = malam ? 1.05 : 1;
     kini.r.suasana?.({ surya, langit, malam }); kini.r.warnai?.(sorot);
   }

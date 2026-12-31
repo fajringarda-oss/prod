@@ -232,6 +232,17 @@ const Excel = (() => {
     if (!h.tanggal.length) throw new Error('Tidak ada data harian di file ini.');
     return h;
   }
-  return { baca, gabung, rangkum, isiDigger };
+  // OB mud: ritase dump truck mud (aturan.awalan) dicocokkan dengan digger mud pada tanggal dan shift yang sama.
+  // Digger mud di shift tanpa dump truck mud berarti memuat OB biasa. Hasil: satu kelompok per tanggal dan shift.
+  const truckMud = (r, m) => !!m && r.tanggal >= m.sejak && String(r.unit).startsWith(m.awalan) && r.material === 'Overburden';
+  function mud(produksi, hauling, m) {
+    const K = {}, kunci = r => r.tanggal + '|' + r.shift, tambah = (n, r, k) => n + (Number(r[k]) || 0);
+    hauling.forEach(r => { if (!truckMud(r, m)) return; const g = K[kunci(r)] ??= { tanggal: r.tanggal, shift: r.shift, ritase: 0, volume: 0, digger: [] }; g.ritase = tambah(g.ritase, r, 'ritase'); g.volume = tambah(g.volume, r, 'volume'); });
+    produksi.forEach(r => { if (m && r.material === 'Overburden' && m.digger.includes(r.excavator)) K[kunci(r)]?.digger.push(r); });
+    return Object.values(K).map(g => { const rit = g.digger.reduce((n, r) => tambah(n, r, 'ritase'), 0), vol = g.digger.reduce((n, r) => tambah(n, r, 'volume'), 0); return { ...g, pas: rit === g.ritase && Math.abs(vol - g.volume) < .5, bagian: rit ? Math.min(1, g.ritase / rit) : 0 }; });
+  }
+  // Mengisi jarak hauling mud pada baris produksi digger mud. Digger yang sebagian ritasenya OB biasa mendapat jarak rata-rata tertimbang.
+  function jarakMud(tabel, m) { mud(tabel.Produksi || [], tabel.Hauling || [], m).forEach(g => g.digger.forEach(r => { r.jarak = Math.round(m.jarak * g.bagian + (Number(r.jarak) || m.jarak) * (1 - g.bagian)); })); }
+  return { baca, gabung, rangkum, isiDigger, truckMud, mud, jarakMud };
 })();
 if (typeof module !== 'undefined') module.exports = Excel;

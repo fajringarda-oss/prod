@@ -2,7 +2,7 @@
    Satu kanvas WebGL dipakai bergantian oleh semua halaman. Isi tiap adegan ada di adegan.js.
    Siang bila tampilan terang, malam bila tampilan gelap. Tanpa WebGL, halaman tetap tampil dengan angka saja. */
 const Panggung = (() => {
-  const VERSI = '20261231a', diam = matchMedia('(prefers-reduced-motion: reduce)'), adegan = {}, rakitan = {};
+  const VERSI = '20261231b', diam = matchMedia('(prefers-reduced-motion: reduce)'), adegan = {}, rakitan = {};
   let T, A, janji, kanvas, label, petunjuk, render, scene, kamera, langit, surya, wadah, kini = null, sorot = null, sematan = null, seret = null, tampak = false, gagal = false, malam = false, jalan = 0, jam = 0, masuk = 0, sudut = 0, miring = .62;
 
   const siapkan = () => janji ??= new Promise((ok, salah) => {

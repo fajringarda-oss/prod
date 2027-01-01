@@ -20,7 +20,7 @@ const bagi = (a, b) => b ? a / b : null;
 const idBaru = () => crypto.randomUUID ? crypto.randomUUID() : 'd' + Date.now() + Math.random().toString(16).slice(2);
 
 const S = { user: null, master: {}, dari: hariIni().slice(0, 8) + '01', sampai: hariIni(), bulan: hariIni().slice(0, 7), hari: '', pit: '', vendor: '', cari: '', batas: 100, data: [], urut: 0 };
-// Bulan yang dipilih berlaku untuk semua tab: Dasbor dan Fuel memakai S.bulan, tab lain memakai S.dari sampai S.sampai. Bulan berjalan dihitung sampai hari ini.
+// Bulan yang dipilih berlaku untuk semua tab: Dasbor, Coal, OB, dan Fuel memakai S.bulan dan S.hari, tab lain memakai S.dari sampai S.sampai. Bulan berjalan dihitung sampai hari ini.
 const akhirRentang = b => b === hariIni().slice(0, 7) ? hariIni() : `${b}-${akhirBulan(b)}`;
 function pakaiBulan(b) { S.bulan = b; S.hari = ''; S.dari = b + '-01'; S.sampai = akhirRentang(b); }
 const bulanRentang = () => { const b = S.dari.slice(0, 7); return S.dari === b + '-01' && S.sampai === akhirRentang(b) ? b : ''; };   // kosong = rentangnya bukan satu bulan
@@ -120,7 +120,8 @@ async function segarkan(k, isi, no) {
 document.addEventListener('input', e => { if (e.target.closest('#isi')) S.disentuh = true; });
 const MINTA = {
   dasbor: () => ({ dari: S.bulan + '-01', sampai: S.bulan + '-' + akhirBulan(S.bulan), ringkas: true, saldo: true, dasbor: true, tabel: ['Produksi', 'Hauling', 'JamAlat', 'Solar', 'Cuaca', 'MutasiStok', 'MasukSolar'] }),
-  coal: () => ({ dari: S.dari, sampai: S.sampai, tabel: ['Timbangan'], ringkas: true }),
+  coal: () => ({ dari: S.bulan + '-01', sampai: akhirRentang(S.bulan), tabel: ['Timbangan'], ringkas: true }),
+  ob: () => ({ ...MINTA.laporan(), dari: S.bulan + '-01', sampai: akhirRentang(S.bulan) }),
   barging: () => ({ dari: S.dari, sampai: S.sampai, tabel: ['MutasiStok'], ringkas: true, saldo: true }),
   catatan: () => ({ dari: S.dari, sampai: S.sampai, tabel: ['JamAlat'] }),
   laporan: () => ({ dari: S.dari, sampai: S.sampai, ringkas: true, saldo: true, tabel: ['Produksi', 'Hauling', 'JamAlat', 'Solar', 'Cuaca', 'MutasiStok'] })
@@ -128,7 +129,7 @@ const MINTA = {
 // Setelah halaman pertama tampil, halaman ringkasan lain diambil satu per satu supaya klik pertamanya juga cepat.
 async function siapkanLain() {
   const siap = [Simpanan.versi, S.bulan, S.dari, S.sampai].join(); if (S.siap === siap) return; S.siap = siap;
-  for (const isi of ['dasbor', 'coal', 'barging', 'laporan', 'catatan'].map(h => MINTA[h]())) {
+  for (const isi of ['dasbor', 'coal', 'ob', 'barging', 'laporan', 'catatan'].map(h => MINTA[h]())) {
     const k = JSON.stringify(isi), v = Simpanan.versi;
     if (Simpanan.isi.has(k)) continue;
     try { const d = await minta(isi); if (v !== Simpanan.versi || !S.user) return; simpanDi(k, d); } catch { return; }
@@ -144,6 +145,24 @@ function posisi(b, sampai) {
     stokSolar: b3(b.stokSolar - jml(lewat(b.MasukSolar), 'liter') + jml(lewat(b.Solar), 'liter')),
     tahun: { ob: b3(b.tahun.ob - vol(p, 'Overburden')), batubara: b3(b.tahun.batubara - vol(p, 'Batubara')) } };
 }
+
+/* ---------- Pita tanggal: dipakai Dasbor, Coal getting, OB removal, dan Fuel ---------- */
+// h: tanggal yang ada datanya. isi(t): [nilai untuk tinggi batang, teks, teks]; t kosong berarti satu bulan.
+// Tanggal yang dipilih (S.hari) ikut terbawa ke tab lain yang punya pita. S.pilihHari juga dipakai batang grafik per hari.
+function gambarPita(h, isi, gambar) {
+  const p = $('#pita'), maks = Math.max(1, ...h.map(t => isi(t)[0]));
+  const tandai = () => $$('.hari', p).forEach(b => b.setAttribute('aria-pressed', b.dataset.t === S.hari));
+  const geser = halus => { const x = $('.hari[aria-pressed=true]', p); if (x) p.scrollTo({ left: x.offsetLeft - p.offsetLeft - (p.clientWidth - x.offsetWidth) / 2, behavior: halus && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' }); };
+  const chip = (t, atas, tengah) => { const [v, ...ket] = isi(t); return `<button class="hari" data-t="${t}"><u style="height:${t ? Math.max(2, v / maks * 28) : 28}px"></u><small>${atas}</small><b>${tengah}</b>${ket.map(k => `<small>${k}</small>`).join('')}</button>`; };
+  if (!h.includes(S.hari)) S.hari = '';
+  p.innerHTML = h.length ? chip('', 'Semua tanggal', 'Satu bulan') + h.map(t => { const x = new Date(t + 'T00:00:00'); return chip(t, x.toLocaleDateString('id-ID', { weekday: 'short' }), x.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })); }).join('') : '';
+  S.pilihHari = (t, dariPita) => { if (!$(`.hari[data-t="${t}"]`, p)) return; S.hari = !dariPita && S.hari === t ? '' : t; tandai(); geser(true); gambar(); };
+  $$('.hari', p).forEach(b => b.onclick = () => S.pilihHari(b.dataset.t, true)); tandai(); geser();
+}
+const PITA = '<nav class="pita" id="pita" aria-label="Pilih tanggal"></nav>';
+// Grafik per hari untuk satu bulan penuh; tanggal yang tidak dipilih diredupkan.
+const seriBulan = per => Array.from({ length: akhirBulan(S.bulan) }, (_, i) => { const t = `${S.bulan}-${String(i + 1).padStart(2, '0')}`; return { x: i + 1, id: t, redup: S.hari && S.hari !== t, nama: tgl(t), v: per(t) }; });
+const klikBatang = w => $$('.sentuh', w).forEach(e => e.onclick = () => S.pilihHari(e.dataset.id));
 
 /* ---------- Dasbor ---------- */
 const kelompok = (a, k) => a.reduce((o, r) => { const n = typeof k === 'function' ? k(r) : r[k]; (o[n] ??= []).push(r); return o; }, {});
@@ -164,31 +183,22 @@ const kpi = (nilai, ket, tambahan = '') => `<div class="panel kpi"><b>${nilai}</
 const PT = () => `<p class="pt">${esc(CONFIG.NAMA_PERUSAHAAN)}</p>`;
 async function halDasbor() {
   const pit = S.master.Pit.filter(p => p.aktif === 'Ya'); if (pit.length < 2) S.pit = '';
-  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Dasbor</h1><p id="ketbulan"></p></div><div class="saring">${isianBulan(S.bulan)}${pit.length > 1 ? `<label>Pit<select id="pit"><option value="">Semua pit</option>${pit.map(p => `<option ${p.nama === S.pit ? 'selected' : ''}>${esc(p.nama)}</option>`).join('')}</select></label>` : ''}</div></div><nav class="pita" id="pita" aria-label="Pilih tanggal"></nav><div id="badan"></div>`;
+  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Dasbor</h1><p id="ketbulan"></p></div><div class="saring">${isianBulan(S.bulan)}${pit.length > 1 ? `<label>Pit<select id="pit"><option value="">Semua pit</option>${pit.map(p => `<option ${p.nama === S.pit ? 'selected' : ''}>${esc(p.nama)}</option>`).join('')}</select></label>` : ''}</div></div>${PITA}<div id="badan"></div>`;
   let bln, d;
-  const tandai = () => $$('.hari').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === S.hari));
-  const geser = halus => { const p = $('#pita'), x = $('.hari[aria-pressed=true]'); if (x) p.scrollTo({ left: x.offsetLeft - p.offsetLeft - (p.clientWidth - x.offsetWidth) / 2, behavior: halus && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' }); };
-  // Pita tanggal: tinggi batang kecil = tonase batubara hari itu.
-  const gambarPita = () => {
-    const a = bln.Produksi.filter(r => !S.pit || r.pit === S.pit), per = kelompok(a, 'tanggal'), h = Object.keys(per).sort(), cg = t => vol(per[t], 'Batubara'), ob = t => vol(per[t], 'Overburden'), maks = Math.max(1, ...h.map(cg));
-    if (!h.includes(S.hari)) S.hari = '';
+  // Tinggi batang kecil di pita = tonase batubara hari itu.
+  const pita = () => {
+    const a = bln.Produksi.filter(r => !S.pit || r.pit === S.pit), per = kelompok(a, 'tanggal'), h = Object.keys(per).sort();
     $('#ketbulan').textContent = h.length ? `${tgl(S.bulan)}, ${h.length} hari tercatat` : tgl(S.bulan);
-    const chip = (t, atas, tengah, c, o, tinggi) => `<button class="hari" data-t="${t}"><u style="height:${tinggi}px"></u><small>${atas}</small><b>${tengah}</b><small>Batubara ${angka(c, 2)}</small><small>OB ${angka(o, 2)}</small></button>`;
-    $('#pita').innerHTML = h.length ? chip('', 'Semua tanggal', 'Satu bulan', vol(a, 'Batubara'), vol(a, 'Overburden'), 28) + h.map(t => { const x = new Date(t + 'T00:00:00'); return chip(t, x.toLocaleDateString('id-ID', { weekday: 'short' }), x.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }), cg(t), ob(t), Math.max(2, cg(t) / maks * 28)); }).join('') : '';
-    $$('.hari').forEach(b => b.onclick = () => S.pilihHari(b.dataset.t, true)); tandai(); geser();
+    gambarPita(h, t => { const x = t ? per[t] : a, c = vol(x, 'Batubara'); return [c, `Batubara ${angka(c, 2)}`, `OB ${angka(vol(x, 'Overburden'), 2)}`]; }, gambar);
   };
   const gambar = () => { if (!bln) return; d = posisi(bln, S.hari || S.bulan + '-' + akhirBulan(S.bulan)); gambarDasbor(d); };
   const ambil = async () => {
     const n = await muatRentang($('#badan'), MINTA.dasbor()); if (!n) return;
-    bln = n; gambarPita(); gambar(); siapkanLain();
+    bln = n; pita(); gambar(); siapkanLain();
   };
   pasangBulan(ambil);
-  if ($('#pit')) $('#pit').onchange = e => { S.pit = e.target.value; if (bln) { gambarPita(); gambar(); } };
+  if ($('#pit')) $('#pit').onchange = e => { S.pit = e.target.value; if (bln) { pita(); gambar(); } };
   S.ulang = () => d && gambarDasbor(d);
-  S.pilihHari = (t, dariPita) => {
-    const b = $(`.hari[data-t="${t}"]`); if (!b) return;
-    S.hari = !dariPita && S.hari === t ? '' : t; tandai(); geser(true); gambar();
-  };
   await ambil();
 }
 function gambarDasbor(d) {
@@ -207,7 +217,7 @@ function gambarDasbor(d) {
       ${S.hari ? `${lalu ? `<p>${arah(beda, ['Naik', 'Turun'])} dari ${tgl(tgls[i - 1])} (${angka(lalu, 2)} ${sat})</p>` : ''}<p>${arah((v - rata) / rata * 100, ['Di atas rata-rata harian', 'Di bawah rata-rata harian'])} (${angka(rata, 2)} ${sat})</p>` : `<p>Rata-rata ${angka(rata, 2)} ${sat}/hari dari ${tgls.length} hari.</p>`}
       ${S.pit ? '' : `<p class="ket">Tahun berjalan ${angka(th, 2)} ${sat}</p>`}</div>`;
   };
-  const seri = m => Array.from({ length: hari }, (_, i) => { const t = `${S.bulan}-${String(i + 1).padStart(2, '0')}`; return { x: i + 1, id: t, redup: S.hari && S.hari !== t, nama: tgl(t), v: vol(bln.filter(r => r.tanggal === t), m) }; });
+  const seri = m => seriBulan(t => vol(bln.filter(r => r.tanggal === t), m));
   const pits = Object.entries(kelompok(pr, 'pit')).map(([p, a]) => { const o = vol(a, 'Overburden'), t = tg.find(x => x.pit === p); return { pit: p, ob: o, sr: bagi(o, vol(a, 'Batubara')), rencana: t && bagi(t.target_ob, t.target_batubara) }; });
   const milik = kontraktorDari(), model = Object.fromEntries(S.master.Unit.map(u => [u.kode, u.model])), ha = hr(d.Hauling), so = hr(d.Solar), cu = hr(d.Cuaca).filter(r => !S.pit || r.pit === S.pit), al = hr(d.JamAlat);
   const urut = a => a.sort((x, y) => y.ob + y.cg * 3 - x.ob - x.cg * 3);
@@ -230,7 +240,7 @@ function gambarDasbor(d) {
     <div class="panel"><h2>Solar</h2><dl><dt>Pemakaian</dt><dd>${angka(liter)} L</dd><dt>Stok<small>cukup ${angka(bagi(d.stokSolar, rataSolar), 2)} hari pada pemakaian rata-rata</small></dt><dd class="${d.stokSolar < 0 ? 'buruk' : ''}">${angka(d.stokSolar)} L</dd><dt>Solar semua unit per BCM OB</dt><dd>${angka(bagi(liter, vol(hr(d.Produksi), 'Overburden')), 2)} L</dd></dl><h2 class="jarak">Per lokasi</h2><dl>${Object.entries(kelompok(so, r => r.lokasi || 'Tidak diisi')).map(([k, a]) => [k, jml(a, 'liter')]).sort((a, b) => b[1] - a[1]).map(([k, l]) => `<dt>${esc(k)}</dt><dd>${angka(l)} L</dd>`).join('')}</dl><h2 class="jarak">Kontraktor pemakai terbesar</h2><dl>${boros.map(([k, l]) => `<dt>${esc(k)}</dt><dd>${angka(l)} L</dd>`).join('')}</dl></div>
     <div class="panel"><h2>Cuaca</h2><dl><dt>Hujan</dt><dd>${angka(jml(cu, 'hujan'), 2)} jam</dd><dt>Slippery</dt><dd>${angka(jml(cu, 'slippery'), 2)} jam</dd><dt>Curah hujan</dt><dd>${angka(jml(cu, 'curah'), 2)} mm</dd></dl><h2 class="jarak">Kesiapan alat</h2>${al.length ? `<table class="padat"><thead><tr><th>Jenis</th><th class="n">PA</th><th class="n">UA</th></tr></thead><tbody>${siapJenis.map(([j, h]) => `<tr><td><b>${j}</b><small>${h.n} unit tercatat</small></td><td class="n">${angka(h.pa, 2)}%</td><td class="n">${angka(h.ua, 2)}%</td></tr>`).join('')}</tbody></table>` : '<p class="ket">PA dan UA muncul setelah jam alat (HM) diisi.</p>'}</div></section>`;
   const [a, b] = $$('.g', w); a.innerHTML = g('Batubara', 'cg', 'ton'); b.innerHTML = g('Overburden', 'ob', 'BCM');
-  $$('.sentuh', w).forEach(e => e.onclick = () => S.pilihHari(e.dataset.id));
+  klikBatang(w);
   // Pit 3D: digger, dump truck, OB mud, dan hujan mengikuti tanggal atau bulan yang dipilih. Hujan hanya digambar untuk satu tanggal.
   const galiMud = new Set(Excel.mud(pr, ha, CONFIG.OB_MUD).flatMap(m => m.digger.map(r => r.excavator))), digger = dig.map(k => ({ nama: k.n, ket: k.ket, ob: k.ob, cg: k.cg, rit: k.ro + k.rc, mud: galiMud.has(k.n) }));
   Panggung.pasang($('.panggung', w), 'pit', { kunci: S.bulan + S.pit, petunjuk: 'Geser untuk memutar, klik digger atau sump', uraian: `Pit 3D: ${digger.length} digger dan ${unik(ha, 'unit')} dump truck bekerja. Letaknya hanya gambaran, angkanya ada di tabel alat gali.`, digger, dt: unik(ha, 'unit'), mud: ha.some(r => Excel.truckMud(r, CONFIG.OB_MUD)), hujan: S.hari ? jml(cu, 'curah') || jml(cu, 'hujan') : 0 });
@@ -410,13 +420,19 @@ const MEREK = ['Shacman', 'FAW', 'Hino', 'Foton', 'Howo', 'Mercy'], merek = m =>
 async function halCoal() {
   const milik = kontraktorDari(), model = Object.fromEntries(S.master.Unit.map(u => [u.kode, u.model])), f = { fk: '', fh: '' };
   let fv = ''; // vendor yang diklik di panel atau tabel rekap
-  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Coal getting</h1><p>Ritase batubara dari timbangan. Siang 07–17, malam 19–05.</p></div></div><div class="saring">${saringBulan()}<label>Kontraktor<select id="fk"></select></label><label>Shift<select id="fh"><option value="">Semua</option>${SHIFT.map(x => `<option>${x}</option>`).join('')}</select></label></div><div id="badan"></div>`;
+  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Coal getting</h1><p>Ritase batubara dari timbangan. Siang 07–17, malam 19–05.</p></div></div><div class="saring">${isianBulan(S.bulan)}<label>Kontraktor<select id="fk"></select></label><label>Shift<select id="fh"><option value="">Semua</option>${SHIFT.map(x => `<option>${x}</option>`).join('')}</select></label></div>${PITA}<div id="badan"></div>`;
   let trip = [];
+  const shiftIni = r => !f.fh || r.shift === f.fh, pilihan = r => shiftIni(r) && (!f.fk || r.k === f.fk) && (!fv || r.v === fv);
+  // Pita memuat semua tanggal yang ada ritasenya; angkanya mengikuti kontraktor, shift, dan vendor yang dipilih.
+  const pita = () => {
+    const a = trip.filter(pilihan), per = kelompok(a, 'tanggal');
+    gambarPita([...new Set(trip.map(r => r.tanggal))].sort(), t => { const x = t ? per[t] || [] : a, n = jml(x, 'netto') / 1000; return [n, `${angka(n, 2)} t`, `${angka(x.length)} rit`]; }, gambar);
+  };
+  const segar = () => { if (!trip.some(r => r.v === fv && (!f.fk || r.k === f.fk))) fv = ''; pita(); gambar(); };
   const gambar = () => {
-    const w = $('#badan'), shift = trip.filter(r => !f.fh || r.shift === f.fh), semua = shift.filter(r => !f.fk || r.k === f.fk);
-    if (!semua.some(r => r.v === fv)) fv = '';
-    const a = fv ? semua.filter(r => r.v === fv) : semua;
-    if (!a.length) { w.innerHTML = `<div class="kosong-hal"><p>Belum ada ritase timbangan pada rentang ini.</p>${S.user.peran === 'Admin' ? '<a class="tombol utama" href="#unggah">Unggah Excel</a>' : ''}</div>`; return; }
+    const w = $('#badan'), shift = trip.filter(r => shiftIni(r) && (!S.hari || r.tanggal === S.hari)), semua = shift.filter(r => !f.fk || r.k === f.fk), a = fv ? semua.filter(r => r.v === fv) : semua;
+    if (!trip.length) { w.innerHTML = `<div class="kosong-hal"><p>Belum ada ritase timbangan untuk ${tgl(S.bulan)}.</p>${S.user.peran === 'Admin' ? '<a class="tombol utama" href="#unggah">Unggah Excel</a>' : ''}</div>`; return; }
+    if (!a.length) { w.innerHTML = `<div class="kosong-hal"><p>Tidak ada ritase ${esc([fv ? fv.split('|').filter(Boolean).join(', ') : f.fk, f.fh && 'shift ' + f.fh.toLowerCase()].filter(Boolean).join(' '))} pada ${tgl(S.hari || S.bulan)}.</p>${fv ? '<button id="lepas">Tampilkan semua vendor</button>' : ''}</div>`; return; }
     // Hari dan jam kerja dihitung dari semua ritase, sama seperti dashboard, supaya t/jam per vendor bisa dijumlah menjadi t/jam total.
     const hari = new Set(shift.map(r => r.tanggal)).size, ton = jml(a, 'netto') / 1000, jam = hari * (f.fh ? 11 : 22), jamMasuk = r => { const m = menit(r.masuk); return m === null ? null : Math.floor(m / 60); }, tanpa = a.filter(r => jamMasuk(r) === null).length,
       // Memakai jam masuk timbangan. Kolom jam di file adalah urutan ritase, bukan waktu sebenarnya.
@@ -431,41 +447,48 @@ async function halCoal() {
       <section class="enam sebaris">${kpi(angka(a.length), 'Total ritase')}${kpi(`${angka(ton / a.length, 2)} t`, 'Rata-rata per rit')}${kpi(new Set(a.map(r => r.unit)).size, 'Unit DT')}${kpi(`${angka(ton / jam, 2)} t/jam`, 'Per jam kerja')}${kpi(`${puncak.x}:00`, 'Jam puncak')}${kpi(`${angka(puncak.v, 2)} t`, 'Tonase jam puncak')}</section>
       ${f.fh ? '' : `<section class="dua">${SHIFT.map(x => { const y = a.filter(r => r.shift === x), t = jml(y, 'netto') / 1000; return `<div class="panel"><h2><span class="${x === 'Siang' ? 'w-cg' : 'w-ob'}">Shift ${x.toLowerCase()} (${x === 'Siang' ? '07–17' : '19–05'})</span><small>${angka(t / ton * 100, 2)}% dari total</small></h2><p class="besar sedang ${x === 'Siang' ? 'w-cg' : 'w-ob'}">${angka(t, 2)} <small>ton</small></p><div class="rel"><i style="width:${t / ton * 100}%;background-color:${WARNA_SHIFT[x]}"></i></div><p class="ket">${angka(y.length)} ritase, ${new Set(y.map(r => r.unit)).size} unit DT, ${angka(t / hari / 11, 2)} ton/jam</p></div>`; }).join('')}</section>`}
       ${unitRun(trip.filter(r => (!f.fk || r.k === f.fk) && (!fv || r.v === fv)), { shift: f.fh, rit: () => 1, isi: r => r.netto / 1000, satuan: 'ton', jam: { Siang: '07–17', Malam: '19–05' } })}
-      <section class="dua lebar"><div class="panel"><h2>Rata-rata tonase per jam<small>menurut jam masuk timbangan</small></h2><div class="g"></div><p class="legenda"><span><i style="background:var(--cg)"></i>Siang</span><span><i style="background:var(--ob)"></i>Malam</span></p><p class="ket">Rata-rata per hari dari ${hari} hari.${tanpa ? ` ${tanpa} ritase tanpa jam masuk tidak ikut di grafik.` : ''}</p>${hari > 1 ? '<h2 class="jarak">Tonase per hari</h2><div class="g"></div>' : ''}</div>
+      <section class="dua lebar"><div class="panel"><h2>${hari > 1 ? 'Rata-rata tonase' : 'Tonase'} per jam<small>menurut jam masuk timbangan</small></h2><div class="g"></div><p class="legenda"><span><i style="background:var(--cg)"></i>Siang</span><span><i style="background:var(--ob)"></i>Malam</span></p><p class="ket">${hari > 1 ? `Rata-rata per hari dari ${hari} hari.` : `Ritase ${tgl(a[0].tanggal)}.`}${tanpa ? ` ${tanpa} ritase tanpa jam masuk tidak ikut di grafik.` : ''}</p><h2 class="jarak">Tonase per hari<small>klik batang untuk pindah tanggal</small></h2><div class="g"></div></div>
       <div class="panel"><h2>Per vendor<small>klik untuk filter</small></h2><div class="vendor">${V.map(r => `<button data-v="${esc(r.v)}" aria-pressed="${r.v === fv}"><span><b>${esc(r.m || r.k)}</b>${r.m ? `<small>${esc(r.k)}</small>` : ''}</span><span class="rel"><i style="width:${r.ton / V[0].ton * 100}%"></i></span><span><b>${angka(r.ton, 2)} t</b><small>${angka(r.rit)} rit</small></span></button>`).join('')}</div></div></section>
       <section class="lap rekap"><h2>Rekap per kontraktor</h2><p class="ket">Klik baris untuk filter.</p><div class="gulir"><table><thead><tr><th>Kontraktor</th><th>Unit</th>${['Jml DT', 'Rit siang', 'Rit malam', 'Total rit', 'Ton siang', 'Ton malam', 'Rata-rata t/rit', 'Tonase (t)', 't/jam', 'Porsi'].map(x => `<th class="n">${x}</th>`).join('')}</tr></thead><tbody>${V.map(r => `<tr data-v="${esc(r.v)}"${r.v === fv ? ' class="kini"' : ''}><td><button aria-pressed="${r.v === fv}">${esc(r.k)}</button></td><td>${esc(r.m)}</td>${sel(r)}</tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td></td>${sel(T)}</tr></tfoot></table></div></section>`
       + tabel('Digger', 'Digger', baris(r => r.digger || 'Tidak tercatat')) + tabel('Unit dump truck', 'Unit', baris('unit', milik));
-    Panggung.pasang($('.panggung', w), 'timbangan', { kunci: S.dari + S.sampai, petunjuk: `Rata-rata ton per jam${hari > 1 ? ` dari ${hari} hari` : ''}. Geser untuk memutar`, uraian: `Lingkaran 24 jam di sekeliling timbangan. Jam puncak ${puncak.x}:00, ${angka(puncak.v, 2)} ton. Angka lengkap ada di grafik di bawah.`, jam: perJam.map(j => ({ ...j, malam: !(+j.x >= 6 && +j.x <= 18) })) });
+    Panggung.pasang($('.panggung', w), 'timbangan', { kunci: S.bulan, petunjuk: `${hari > 1 ? `Rata-rata ton per jam dari ${hari} hari` : 'Ton per jam'}. Geser untuk memutar`, uraian: `Lingkaran 24 jam di sekeliling timbangan. Jam puncak ${puncak.x}:00, ${angka(puncak.v, 2)} ton. Angka lengkap ada di grafik di bawah.`, jam: perJam.map(j => ({ ...j, malam: !(+j.x >= 6 && +j.x <= 18) })) });
     gerakAngka(w); const [g1, g2] = $$('.g', w); g1.innerHTML = grafikHarian(perJam, 0, WARNA.cg, 'ton', g1.clientWidth);
-    if (g2) { const seri = []; for (const t = new Date(S.dari + 'T00:00:00'); isoLokal(t) <= S.sampai && seri.length < 62; t.setDate(t.getDate() + 1)) { const i = isoLokal(t); seri.push({ x: t.getDate(), id: i, nama: tgl(i), v: jml(a.filter(r => r.tanggal === i), 'netto') / 1000 }); } g2.innerHTML = grafikHarian(seri, 0, WARNA.cg, 'ton', g2.clientWidth); }
+    const per = kelompok(trip.filter(pilihan), 'tanggal'); g2.innerHTML = grafikHarian(seriBulan(t => jml(per[t] || [], 'netto') / 1000), 0, WARNA.cg, 'ton', g2.clientWidth); klikBatang(g2);
   };
   const ambil = async () => {
     const d = await muatRentang($('#badan'), MINTA.coal()); if (!d) return;
     trip = d.Timbangan.map(r => { const k = milik(r.unit), m = merek(model[r.unit]); return { ...r, k, m, v: `${m}|${k}` }; });
-    const o = [...new Set(trip.map(r => r.k))].sort(); if (!o.includes(f.fk)) f.fk = ''; $('#fk').innerHTML = `<option value="">Semua</option>${o.map(x => `<option ${x === f.fk ? 'selected' : ''}>${esc(x)}</option>`).join('')}`; gambar();
+    const o = [...new Set(trip.map(r => r.k))].sort(); if (!o.includes(f.fk)) f.fk = ''; $('#fk').innerHTML = `<option value="">Semua</option>${o.map(x => `<option ${x === f.fk ? 'selected' : ''}>${esc(x)}</option>`).join('')}`; segar(); siapkanLain();
   };
   $('#badan').onclick = e => {
     const x = e.target.closest('[data-v],#lepas'); if (!x) return;
-    const v = x.dataset.v || '', di = x.closest('.rekap') ? '.rekap' : '.vendor', atas = x.getBoundingClientRect().top, kiri = $('.rekap .gulir').scrollLeft; fv = v === fv ? '' : v; gambar(); $('.rekap .gulir').scrollLeft = kiri;
+    const v = x.dataset.v || '', di = x.closest('.rekap') ? '.rekap' : '.vendor', atas = x.getBoundingClientRect().top, kiri = $('.rekap .gulir')?.scrollLeft; fv = v === fv ? '' : v; S.disentuh = true; segar(); if (kiri) $('.rekap .gulir').scrollLeft = kiri;
     // Isi halaman digambar ulang, jadi fokus, posisi baris yang diklik, dan geseran tabelnya dikembalikan.
     const y = $$(`${di} [data-v]`).find(b => b.dataset.v === v); if (!y) return;
     (y.matches('button') ? y : $('button', y)).focus({ preventScroll: true }); scrollBy({ top: y.getBoundingClientRect().top - atas, behavior: 'instant' });
   };
-  Object.keys(f).forEach(k => $('#' + k).onchange = e => { f[k] = e.target.value; gambar(); });
-  pasangTgl(ambil); await ambil();
+  Object.keys(f).forEach(k => $('#' + k).onchange = e => { f[k] = e.target.value; segar(); });
+  pasangBulan(ambil); await ambil();
 }
 
 /* ---------- OB removal ---------- */
 const obMud = r => Excel.truckMud(r, CONFIG.OB_MUD);
 async function halOb() {
   const milik = kontraktorDari(), model = Object.fromEntries(S.master.Unit.map(u => [u.kode, u.model])), f = { fk: '', fh: '' };
-  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>OB removal</h1><p>Overburden yang dikupas, per digger, kontraktor hauling, dan dump truck.</p></div></div><div class="saring">${saringBulan()}<label>Kontraktor hauling<select id="fk"></select></label><label>Shift<select id="fh"><option value="">Semua</option>${SHIFT.map(x => `<option>${x}</option>`).join('')}</select></label><button id="csv">Unduh CSV</button></div><div id="badan"></div>`;
+  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>OB removal</h1><p>Overburden yang dikupas, per digger, kontraktor hauling, dan dump truck.</p></div></div><div class="saring">${isianBulan(S.bulan)}<label>Kontraktor hauling<select id="fk"></select></label><label>Shift<select id="fh"><option value="">Semua</option>${SHIFT.map(x => `<option>${x}</option>`).join('')}</select></label><button id="csv">Unduh CSV</button></div>${PITA}<div id="badan"></div>`;
   let gali = [], angkut = [], cg = [], harian = [];
+  // Digger tidak punya kolom kontraktor hauling, jadi saat kontraktor dipilih angkanya diambil dari data hauling.
+  const sebulan = () => (f.fk ? angkut.filter(r => r.k === f.fk) : gali).filter(r => !f.fh || r.shift === f.fh);
+  const pita = () => {
+    const a = sebulan(), per = kelompok(a, 'tanggal');
+    gambarPita([...new Set([...gali, ...angkut].map(r => r.tanggal))].sort(), t => { const x = t ? per[t] || [] : a, v = jml(x, 'volume'); return [v, `${angka(v, 2)} BCM`, `${angka(jml(x, 'ritase'))} rit`]; }, gambar);
+  };
+  const segar = () => { pita(); gambar(); };
   const gambar = () => {
-    // Digger tidak punya kolom kontraktor hauling, jadi saat kontraktor dipilih angkanya diambil dari data hauling.
-    const w = $('#badan'), shift = r => !f.fh || r.shift === f.fh, G = gali.filter(shift), H = angkut.filter(r => shift(r) && (!f.fk || r.k === f.fk)), a = f.fk ? H : G; harian = [];
-    if (!a.length) { w.innerHTML = `<div class="kosong-hal"><p>Belum ada OB pada rentang ini.</p>${bisaTulis('Produksi') ? '<a class="tombol utama" href="#Produksi">Input produksi</a>' : ''}</div>`; return; }
-    const per = kelompok(a, 'tanggal'), tgls = Object.keys(per).sort(), hari = tgls.length, ob = jml(a, 'volume'), rit = jml(a, 'ritase'), puncak = tgls.reduce((m, t) => jml(per[t], 'volume') > jml(per[m], 'volume') ? t : m), unik = (x, k) => new Set(x.map(r => r[k]).filter(Boolean)).size, ton = jml(cg.filter(shift), 'volume'), rataJarak = x => { const y = x.filter(r => r.jarak > 0); return bagi(y.reduce((n, r) => n + r.jarak * r.ritase, 0), jml(y, 'ritase')); }, mud = H.filter(obMud), mv = jml(mud, 'volume'), mr = jml(mud, 'ritase');
+    const w = $('#badan'), hr = r => !S.hari || r.tanggal === S.hari, shift = r => hr(r) && (!f.fh || r.shift === f.fh), G = gali.filter(shift), H = angkut.filter(r => shift(r) && (!f.fk || r.k === f.fk)), a = f.fk ? H : G; harian = [];
+    if (gali.length + angkut.length && !a.length) { w.innerHTML = `<div class="kosong-hal"><p>Tidak ada OB ${esc([f.fk, f.fh && 'shift ' + f.fh.toLowerCase()].filter(Boolean).join(' '))} pada ${tgl(S.hari || S.bulan)}.</p></div>`; return; }
+    if (!a.length) { w.innerHTML = `<div class="kosong-hal"><p>Belum ada OB untuk ${tgl(S.bulan)}.</p>${bisaTulis('Produksi') ? '<a class="tombol utama" href="#Produksi">Input produksi</a>' : ''}</div>`; return; }
+    const per = kelompok(a, 'tanggal'), tgls = Object.keys(per).sort(), hari = tgls.length, ob = jml(a, 'volume'), rit = jml(a, 'ritase'), perBulan = kelompok(sebulan(), 'tanggal'), puncak = Object.keys(perBulan).sort().reduce((m, t) => jml(perBulan[t], 'volume') > jml(perBulan[m], 'volume') ? t : m), unik = (x, k) => new Set(x.map(r => r[k]).filter(Boolean)).size, ton = jml(cg.filter(shift), 'volume'), rataJarak = x => { const y = x.filter(r => r.jarak > 0); return bagi(y.reduce((n, r) => n + r.jarak * r.ritase, 0), jml(y, 'ritase')); }, mud = H.filter(obMud), mv = jml(mud, 'volume'), mr = jml(mud, 'ritase');
     // Ritase mud per digger. Kalau ritase digger tidak pas dengan ritase dump truck mud, angkanya ditulis atas nama semua digger mud di shift itu.
     const galiMud = Excel.mud(G, mud, CONFIG.OB_MUD).flatMap(g => g.pas ? g.digger : [{ tanggal: g.tanggal, shift: g.shift, ritase: g.ritase, volume: g.volume, jarak: CONFIG.OB_MUD.jarak, excavator: g.digger.map(r => r.excavator).join(' / ') }]);
     // Hauling tidak mencatat jarak per dump truck, jadi jarak OB biasa diambil dari semua digger dikurangi ritase mud.
@@ -483,30 +506,29 @@ async function halOb() {
         ${tabel('OB mud per digger', 'Digger', baris(galiMud, r => r.excavator || 'Tidak tercatat', n => model[n] || ''), 'OB mud (BCM)')}${tabel('OB mud per unit', 'Unit', baris(mud, 'unit', n => milik(n)), 'OB mud (BCM)')}`;
     };
     w.innerHTML = `<section class="hero3d"><div class="panggung"></div><div class="panel"><h2>Overburden</h2><p class="besar w-ob"><span data-naik="ob" data-n="${ob}" data-des="2">${angka(ob, 2)}</span> <small>BCM</small></p><p>${hari > 1 ? `Rata-rata ${angka(ob / hari, 2)} BCM/hari dari ${hari} hari.` : tgl(tgls[0])}</p>${f.fk ? `<p class="ket">Hanya ${esc(f.fk)}</p>` : ''}${mud.length ? `<p class="ket">Termasuk OB mud ${angka(mv, 2)} BCM, ${angka(mr)} rit</p>` : ''}</div></section>
-      <section class="enam sebaris">${kpi(angka(rit), 'Total ritase')}${kpi(`${angka(bagi(ob, rit), 2)} BCM`, 'Rata-rata per rit')}${f.fk ? kpi(unik(H, 'unit'), 'Unit DT') : kpi(`${unik(G, 'excavator')} / ${unik(H, 'unit')}`, 'Digger / DT bekerja')}${kpi(`${angka(jarak, 0)} m`, 'Jarak angkut rata-rata')}${f.fk ? kpi(`${angka(ob / jml(angkut.filter(shift), 'volume') * 100, 2)}%`, 'Porsi dari semua OB') : kpi(angka(bagi(ob, ton), 2), 'Stripping ratio')}${kpi(angka(jml(per[puncak], 'volume'), 2), 'BCM tertinggi sehari', tgl(puncak))}</section>
+      <section class="enam sebaris">${kpi(angka(rit), 'Total ritase')}${kpi(`${angka(bagi(ob, rit), 2)} BCM`, 'Rata-rata per rit')}${f.fk ? kpi(unik(H, 'unit'), 'Unit DT') : kpi(`${unik(G, 'excavator')} / ${unik(H, 'unit')}`, 'Digger / DT bekerja')}${kpi(`${angka(jarak, 0)} m`, 'Jarak angkut rata-rata')}${f.fk ? kpi(`${angka(ob / jml(angkut.filter(shift), 'volume') * 100, 2)}%`, 'Porsi dari semua OB') : kpi(angka(bagi(ob, ton), 2), 'Stripping ratio')}${kpi(angka(jml(perBulan[puncak], 'volume'), 2), 'BCM tertinggi sehari', tgl(puncak))}</section>
       ${f.fh ? '' : `<section class="dua">${SHIFT.map(x => { const y = a.filter(r => r.shift === x), v = jml(y, 'volume'), c = x === 'Siang' ? 'cg' : 'ob'; return `<div class="panel"><h2><span class="w-${c}">Shift ${x.toLowerCase()}</span><small>${angka(v / ob * 100, 2)}% dari total</small></h2><p class="besar sedang w-${c}">${angka(v, 2)} <small>BCM</small></p><div class="rel"><i style="width:${v / ob * 100}%;background-color:${WARNA_SHIFT[x]}"></i></div><p class="ket">${angka(jml(y, 'ritase'))} ritase, ${angka(bagi(v, jml(y, 'ritase')), 2)} BCM per rit</p></div>`; }).join('')}</section>`}
       ${mud.length ? bagianMud() : ''}
-      ${H.length ? unitRun(angkut.filter(r => !f.fk || r.k === f.fk), { shift: f.fh, rit: r => r.ritase, isi: r => r.volume, satuan: 'BCM' }) : ''}
-      <section class="dua lebar"><div class="panel"><h2>Overburden per hari<small>BCM</small></h2><div class="g"></div></div>
-      <div class="panel"><h2>Per kontraktor hauling<small>BCM</small></h2>${kon.map(r => `<div class="kapal"><p><b>${esc(r.n)}</b><span>${angka(r.v, 2)} BCM</span></p><div class="rel"><i style="width:${r.v / kon[0].v * 100}%;background-color:var(--ob)"></i></div><small>${angka(r.rit)} rit, ${angka(r.v / jml(kon, 'v') * 100, 2)}%, ${r.ket}</small></div>`).join('') || '<p class="ket">Belum ada data hauling pada rentang ini.</p>'}</div></section>`
+      ${H.length ? unitRun(angkut.filter(r => hr(r) && (!f.fk || r.k === f.fk)), { shift: f.fh, rit: r => r.ritase, isi: r => r.volume, satuan: 'BCM' }) : ''}
+      <section class="dua lebar"><div class="panel"><h2>Overburden per hari<small>BCM, klik batang untuk pindah tanggal</small></h2><div class="g"></div></div>
+      <div class="panel"><h2>Per kontraktor hauling<small>BCM</small></h2>${kon.map(r => `<div class="kapal"><p><b>${esc(r.n)}</b><span>${angka(r.v, 2)} BCM</span></p><div class="rel"><i style="width:${r.v / kon[0].v * 100}%;background-color:var(--ob)"></i></div><small>${angka(r.rit)} rit, ${angka(r.v / jml(kon, 'v') * 100, 2)}%, ${r.ket}</small></div>`).join('') || '<p class="ket">Belum ada data hauling pada ${tgl(S.hari || S.bulan)}.</p>'}</div></section>`
       + (f.fk ? '' : tabel('Digger', 'Digger', dig)) + (kon.length ? tabel('Kontraktor hauling', 'Kontraktor', kon) + tabel('Unit dump truck', 'Unit', dt) : '');
-    const seri = []; for (const t = new Date(S.dari + 'T00:00:00'); isoLokal(t) <= S.sampai && seri.length < 62; t.setDate(t.getDate() + 1)) { const i = isoLokal(t); seri.push({ x: t.getDate(), id: i, nama: tgl(i), v: jml(per[i] || [], 'volume') }); }
-    $('.g', w).innerHTML = grafikHarian(seri, 0, WARNA.ob, 'BCM', $('.g', w).clientWidth);
+    $('.g', w).innerHTML = grafikHarian(seriBulan(t => jml(perBulan[t] || [], 'volume')), 0, WARNA.ob, 'BCM', $('.g', w).clientWidth); klikBatang(w);
     const benda = (f.fk ? dt : dig).filter(x => x.v > 0);
     // Per digger: front muat, tumpukan sebanding BCM. Kontraktor dipilih: kubus per dump truck.
     const teratas = benda.slice(0, 5).map(x => `${x.n} ${angka(x.v, 2)} BCM`).join(', ');
-    if (f.fk) Panggung.pasang($('.panggung', w), 'kubus', { kunci: S.dari + S.sampai + f.fk, petunjuk: 'Satu kubus = tanah yang diangkut satu dump truck, skala sebenarnya. Geser untuk memutar', uraian: `Kubus tanah per dump truck: ${teratas}. Angka lengkap ada di tabel di bawah.`, benda: benda.slice(0, 24).map(x => ({ nama: x.n, ket: '', v: x.v, rit: x.rit })) });
-    else Panggung.pasang($('.panggung', w), 'front', { kunci: S.dari + S.sampai, petunjuk: `${benda.length > (innerWidth < 700 ? 6 : 12) ? (innerWidth < 700 ? 6 : 12) + ' digger terbesar. ' : ''}Besar tumpukan mengikuti BCM. Klik digger untuk rincian`, uraian: `Front muat OB per digger: ${teratas}. Angka lengkap ada di tabel di bawah.`, benda: benda.map(x => ({ nama: x.n, ket: x.ket, v: x.v, rit: x.rit, ritMud: jml(galiMud.filter(r => r.excavator === x.n), 'ritase') })) });
+    if (f.fk) Panggung.pasang($('.panggung', w), 'kubus', { kunci: S.bulan + f.fk, petunjuk: 'Satu kubus = tanah yang diangkut satu dump truck, skala sebenarnya. Geser untuk memutar', uraian: `Kubus tanah per dump truck: ${teratas}. Angka lengkap ada di tabel di bawah.`, benda: benda.slice(0, 24).map(x => ({ nama: x.n, ket: '', v: x.v, rit: x.rit })) });
+    else Panggung.pasang($('.panggung', w), 'front', { kunci: S.bulan, petunjuk: `${benda.length > (innerWidth < 700 ? 6 : 12) ? (innerWidth < 700 ? 6 : 12) + ' digger terbesar. ' : ''}Besar tumpukan mengikuti BCM. Klik digger untuk rincian`, uraian: `Front muat OB per digger: ${teratas}. Angka lengkap ada di tabel di bawah.`, benda: benda.map(x => ({ nama: x.n, ket: x.ket, v: x.v, rit: x.rit, ritMud: jml(galiMud.filter(r => r.excavator === x.n), 'ritase') })) });
     gerakAngka(w);
   };
   const ambil = async () => {
-    const d = await muatRentang($('#badan'), MINTA.laporan()); if (!d) return;
+    const d = await muatRentang($('#badan'), MINTA.ob()); if (!d) return;
     const O = r => r.material === 'Overburden'; gali = d.Produksi.filter(O); cg = d.Produksi.filter(r => !O(r)); angkut = d.Hauling.filter(O).map(r => ({ ...r, k: milik(r.unit) }));
-    const o = [...new Set(angkut.map(r => r.k))].sort(); if (!o.includes(f.fk)) f.fk = ''; $('#fk').innerHTML = `<option value="">Semua</option>${o.map(x => `<option ${x === f.fk ? 'selected' : ''}>${esc(x)}</option>`).join('')}`; gambar();
+    const o = [...new Set(angkut.map(r => r.k))].sort(); if (!o.includes(f.fk)) f.fk = ''; $('#fk').innerHTML = `<option value="">Semua</option>${o.map(x => `<option ${x === f.fk ? 'selected' : ''}>${esc(x)}</option>`).join('')}`; segar(); siapkanLain();
   };
-  Object.keys(f).forEach(k => $('#' + k).onchange = e => { f[k] = e.target.value; gambar(); });
+  Object.keys(f).forEach(k => $('#' + k).onchange = e => { f[k] = e.target.value; segar(); });
   $('#csv').onclick = () => unduhCsv('ob-removal', ['Tanggal', 'Rit siang', 'OB siang (BCM)', 'Rit malam', 'OB malam (BCM)', 'Total rit', 'Total OB (BCM)', 'Rit OB mud', 'OB mud (BCM)', 'Rit OB selain mud', 'OB selain mud (BCM)', 'Jarak OB mud (m)'], harian.map(r => r.map(x => typeof x === 'number' ? Math.round(x * 100) / 100 : x)));
-  pasangTgl(ambil); await ambil();
+  pasangBulan(ambil); await ambil();
 }
 
 /* ---------- Unggah Excel ---------- */

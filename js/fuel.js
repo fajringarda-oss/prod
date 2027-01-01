@@ -40,24 +40,18 @@ function donat(data, total) {
 }
 
 async function halFuel() {
-  $('#isi').innerHTML = `<div class="fuel"><div class="judul"><div>${PT()}<h1>Fuel command center</h1><p id="ketbulan"></p></div><div class="saring">${isianBulan(S.bulan)}</div></div><nav class="pita" id="pita" aria-label="Pilih tanggal"></nav><div id="badan"></div></div>`;
+  $('#isi').innerHTML = `<div class="fuel"><div class="judul"><div>${PT()}<h1>Fuel command center</h1><p id="ketbulan"></p></div><div class="saring">${isianBulan(S.bulan)}</div></div>${PITA}<div id="badan"></div></div>`;
   let d, bs, tgls;
-  const tandai = () => $$('.hari').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === S.hari));
-  const geser = halus => { const p = $('#pita'), x = $('.hari[aria-pressed=true]'); if (x) p.scrollTo({ left: x.offsetLeft - p.offsetLeft - (p.clientWidth - x.offsetWidth) / 2, behavior: halus && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' }); };
   const gambar = () => d && gambarFuel(d, bs, tgls);
   const ambil = async () => {
     const n = await muatRentang($('#badan'), MINTA.dasbor()); if (!n) return;
     d = n; bs = bagiSolar(d);
-    const per = kelompok(d.Solar, 'tanggal'); tgls = Object.keys(per).sort(); const maks = Math.max(1, ...tgls.map(t => jml(per[t], 'liter')));
-    if (!tgls.includes(S.hari)) S.hari = '';
+    const per = kelompok(d.Solar, 'tanggal'); tgls = Object.keys(per).sort();
     $('#ketbulan').textContent = `${tgl(S.bulan)}${tgls.length ? `, ${tgls.length} hari tercatat. Klik tanggal untuk menyaring.` : ''}`;
-    const chip = (t, atas, tengah, l, tinggi) => `<button class="hari" data-t="${t}"><u style="height:${tinggi}px"></u><small>${atas}</small><b>${tengah}</b><small>${angka(l)} L</small></button>`;
-    $('#pita').innerHTML = tgls.length ? chip('', 'Semua tanggal', 'Satu bulan', jml(d.Solar, 'liter'), 28) + tgls.map(t => { const x = new Date(t + 'T00:00:00'), l = jml(per[t], 'liter'); return chip(t, x.toLocaleDateString('id-ID', { weekday: 'short' }), x.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }), l, Math.max(3, l / maks * 28)); }).join('') : '';
-    $$('.hari').forEach(b => b.onclick = () => S.pilihHari(b.dataset.t, true)); tandai(); geser(); gambar(); siapkanLain();
+    gambarPita(tgls, t => { const l = jml(t ? per[t] : d.Solar, 'liter'); return [l, `${angka(l)} L`]; }, gambar); gambar(); siapkanLain();
   };
   pasangBulan(ambil);
   S.ulang = gambar;
-  S.pilihHari = (t, dariPita) => { if (!$(`.hari[data-t="${t}"]`)) return; S.hari = !dariPita && S.hari === t ? '' : t; tandai(); geser(true); gambar(); };
   await ambil();
 }
 
@@ -92,7 +86,7 @@ function gambarFuel(d, bs, tgls) {
     <section class="lap"><h2>Fuel ratio harian</h2><div class="gulir"><table><thead><tr><th>Tanggal</th>${kepala}</tr></thead><tbody>${tgls.map(t => `<tr${t === S.hari ? ' class="kini"' : ''}><td>${tgl(t)}</td>${sel(ringkasan(t))}</tr>`).join('')}</tbody><tfoot><tr><td>Jumlah</td>${sel(ringkasan(''))}</tr></tfoot></table></div></section>
     <section class="lap"><h2>Fuel ratio per unit, ${judulWaktu}</h2><div class="gulir tinggi"><table><thead><tr><th>Unit</th><th>Kontraktor</th><th>Peran</th>${kepala}</tr></thead><tbody>${perUnit.map(x => `<tr><td><b>${esc(x.u)}</b></td><td>${esc(milik(x.u))}</td><td>${x.p}</td>${sel(x)}</tr>`).join('')}</tbody><tfoot><tr><td colspan="3">Jumlah</td>${sel(R)}</tr></tfoot></table></div></section>
     <section class="lap"><h2>Solar per lokasi (liter)</h2><div class="gulir"><table><thead><tr><th>Lokasi</th><th class="n">Unit</th>${tgls.map(t => `<th${kini(t)}>${hariPendek(t)}</th>`).join('')}<th class="n">Jumlah</th><th class="n">Porsi</th></tr></thead><tbody>${lok.map(([n, l, a]) => `<tr><td><b>${esc(n)}</b></td><td class="n">${new Set(a.map(r => r.unit)).size}</td>${tgls.map(t => `<td${kini(t)}>${angka(jml(a.filter(r => r.tanggal === t), 'liter'))}</td>`).join('')}<td class="n"><b>${angka(l)}</b></td><td class="n">${angka(l / semua * 100, 2)}%</td></tr>`).join('')}</tbody><tfoot><tr><td>Jumlah</td><td></td>${tgls.map(t => `<td${kini(t)}>${angka(perHari(t))}</td>`).join('')}<td class="n">${angka(semua)}</td><td class="n">100%</td></tr></tfoot></table></div></section>`;
-  const g = $('.g', w); g.innerHTML = grafikHarian(seri, 0, 'var(--cg)', 'liter', g.clientWidth); $$('.sentuh', w).forEach(e => e.onclick = () => S.pilihHari(e.dataset.id));
+  const g = $('.g', w); g.innerHTML = grafikHarian(seri, 0, 'var(--cg)', 'liter', g.clientWidth); klikBatang(w);
   // Halaman drum: urutan area sama untuk semua hari supaya warnanya mudah dibandingkan.
   const urutArea = lok.map(x => x[0]), hariDrum = seri.map(h => { const x = kelompok(d.Solar.filter(r => r.tanggal === h.id), r => r.lokasi || 'Tidak diisi'); return { id: h.id, nama: h.nama, l: h.v, area: urutArea.filter(n => x[n]).map(n => [warnaLokasi(n), jml(x[n], 'liter')]) }; }), satuan = 1000 * Math.max(1, Math.ceil(Math.max(...hariDrum.map(h => h.l)) / 54000));
   Panggung.pasang($('.panggung', w), 'drum', { kunci: S.bulan, petunjuk: `1 drum = ${angka(satuan)} L, warna menurut area. Klik tumpukan untuk memilih tanggal`, uraian: `Drum solar per tanggal, ${tgls.length} hari tercatat, dan tangki stok ${angka(stok)} liter. Tanggal juga bisa dipilih di deretan tanggal di atas.`, hari: hariDrum, satuan, geser: (new Date(S.bulan + '-01T00:00:00').getDay() + 6) % 7, pilih: S.hari, stok, stokMaks: Math.max(...tgls.map(t => posisi(d, t).stokSolar)), klik: S.pilihHari });

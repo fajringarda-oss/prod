@@ -4,41 +4,6 @@
    dan bila perlu label(), klik(o), kelas(o), warnai(sorot).
    Yang mengikuti data disebut di komentar tiap adegan; truk, excavator, dan kapal tunda yang bergerak hanya hiasan. */
 
-/* Coal getting. Lingkaran 24 jam di sekeliling timbangan: tinggi balok = rata-rata ton per jam, kiri shift siang, kanan shift malam.
-   data: { jam: [{ x: '07', nama, v, malam }] } */
-Panggung.adegan.timbangan = A => {
-  const { T, bahan: b } = A, akar = A.grup(), balok = [], angka24 = [], truk = [], BUKA = 2.72, R = 10.2, JAM0 = 7; let d;
-  const cakram = (r, y0, y1, m) => A.tebalkan(Array.from({ length: 72 }, (_, i) => [Math.sin(i / 36 * Math.PI) * r, -Math.cos(i / 36 * Math.PI) * r]), y0, y1, m);
-  const belah = (s, m) => A.tebalkan([...Array.from({ length: 37 }, (_, i) => [s * Math.sin(i / 36 * Math.PI) * 12.6, -Math.cos(i / 36 * Math.PI) * 12.6]), ...Array.from({ length: 37 }, (_, i) => [s * Math.sin((36 - i) / 36 * Math.PI) * 6.9, -Math.cos((36 - i) / 36 * Math.PI) * 6.9])], 0, .14, m);
-  const siang = A.M(0xd9c08d), petang = A.M(0x5a6791); akar.add(cakram(13, -.55, 0, b.lantai), cakram(13, -.95, -.55, b.seam), cakram(13, -1.7, -.95, b.l3), belah(-1, siang), belah(1, petang));
-  const satu = new T.BoxGeometry(1.5, 1, 1.7); satu.translate(0, .5, 0);
-  for (let i = 0; i < 24; i++) {
-    const a = -BUKA + 2 * BUKA * (i + .5) / 24, m = A.pasangBayang(new T.Mesh(satu, new T.MeshStandardMaterial({ roughness: .38, metalness: .08 }))); m.position.set(...A.letak(R, a, .14)); m.rotation.y = -a; m.userData = { sasaran: 1, i, t: 0, v: 0 }; akar.add(m); balok.push(m);
-    const p = A.papan(1.15, 1.15, A.tulisan(String((i + JAM0) % 24).padStart(2, '0'))); p.rotation.x = -Math.PI / 2; p.position.set(...A.letak(8, a, .17)); p.userData = { sasaran: 1, i }; akar.add(p); angka24.push(p);
-  }
-  // Jembatan timbang dan pos timbang
-  akar.add(A.kotak(4.6, .16, 1.9, b.baja, 0, .08, 2.6), A.kotak(1.1, .1, 1.9, b.beton, 2.8, .05, 2.6), A.kotak(1.1, .1, 1.9, b.beton, -2.8, .05, 2.6), A.kotak(1.7, 1.3, 1.2, b.putih, -.2, .65, .7), A.kotak(1.9, .14, 1.5, b.merah, -.2, 1.37, .75), A.kotak(1.1, .5, .06, b.lampu, -.2, .8, 1.32));
-  const jalur = A.lintasan([[-4.6, .3], [-4, 2.3], [-2, 2.62], [2, 2.62], [4.1, 2.2], [4.7, 0], [3.6, -3.3], [0, -4.8], [-3.6, -3.4]], 1.5); akar.add(jalur.g);
-  for (let i = 0; i < 3; i++) { const t = A.truk(); t.g.scale.setScalar(1.35); akar.add(t.g); truk.push(t); }
-  const stok = A.gundukan(); stok.scale.set(1.5, 1.3, 1.5); stok.position.set(.6, 0, -2); akar.add(stok);
-  const m1 = A.menara(-5.4, 4.3, 2.3, [0, 1]), m2 = A.menara(5.4, -3.2, -.8, [-1, 1]); akar.add(m1.g, m2.g);
-  // Jeda di atas timbangan: posisi melambat di sekitar titik TIMBANG, tanpa saling menyusul.
-  const TIMBANG = .27, lambat = p => { const q = p - Math.floor(p); return Math.floor(p) + q - .115 * Math.sin(2 * Math.PI * (q - TIMBANG)); };
-  return {
-    akar, lampu: [m1.s, m2.s], kamera: { luas: 15.4, tinggi: 11.8, pusat: [0, .6, .4], miring: .72 },
-    isi(data, baru) { d = data; const maks = Math.max(1, ...d.jam.map(j => j.v)); balok.forEach((m, i) => { const j = m.userData.j = d.jam.find(x => +x.x === (i + JAM0) % 24); m.userData.t = j?.v > 0 ? Math.max(.06, j.v / maks * 5) : 0; if (baru) m.userData.tunda = .3 + i * .03; }); },
-    warnai(sorot) {
-      const m = A.malam, kena = sorot && balok[sorot.userData.i]; siang.color.set(m ? 0xa8956c : 0xd9c08d); petang.color.set(m ? 0x3a4670 : 0x5a6791);
-      balok.forEach(x => { const w = new T.Color(x.userData.j?.malam ? (m ? 0x7286ec : 0x3d50ad) : (m ? 0xf0a52e : 0xe08e12)); x.material.color.copy(w); x.material.emissive.copy(w); x.material.emissiveIntensity = x === kena ? .5 : m ? .3 : 0; });
-      angka24.forEach((p, i) => { p.material.color.set(i < 12 && !m ? 0x3a2f1f : 0xf1ecdd); p.material.opacity = balok[i].userData.j?.v ? 1 : .45; });
-    },
-    langkah(dt, w) { let gerak = false; balok.forEach(x => { if (A.kejar(x.userData, dt)) gerak = true; x.scale.y = Math.max(.001, x.userData.v); x.visible = x.userData.v > .01; }); truk.forEach((t, i) => { const p = lambat(w * .035 + i / 3); jalur.taruh(t.g, p); const q = p - Math.floor(p); t.isi.visible = q < .62; t.g.position.y = q > .16 && q < .38 ? .15 : .02; }); return gerak; },
-    sasaran: () => [...balok.filter(x => x.visible), ...angka24], tip(o) { const j = balok[o.userData.i].userData.j; return j ? `${j.nama}|${angka(j.v, 2)} ton|rata-rata per hari` : null; },
-    kelas: o => balok[o.userData.i].userData.j?.malam ? 'ob' : 'cg', puncak(o, v) { const x = balok[o.userData.i]; x.getWorldPosition(v); v.y += x.userData.v + .25; },
-    label() { const i = balok.reduce((m, x, n) => (x.userData.j?.v || 0) > (balok[m].userData.j?.v || 0) ? n : m, 0), j = balok[i].userData.j; return j?.v ? [{ kelas: j.malam ? 'ob' : 'cg', html: `<small>Jam puncak ${j.x}:00</small><b>${angka(j.v, 2)} ton</b>`, di: v => this.puncak(balok[i], v) }] : []; }
-  };
-};
-
 /* OB removal. Satu kubus tanah per digger (atau per dump truck), volumenya persis BCM yang dikupas, satu skala dengan truk dan excavator di sekitarnya.
    data: { benda: [{ nama, ket, v, rit }] } */
 Panggung.adegan.kubus = A => {

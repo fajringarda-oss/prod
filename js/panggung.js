@@ -2,7 +2,7 @@
    Satu kanvas WebGL dipakai bergantian oleh semua halaman. Isi tiap adegan ada di adegan.js.
    Siang bila tampilan terang, malam bila tampilan gelap. Tanpa WebGL, halaman tetap tampil dengan angka saja. */
 const Panggung = (() => {
-  const VERSI = '20270101b', diam = matchMedia('(prefers-reduced-motion: reduce)'), adegan = {}, rakitan = {};
+  const VERSI = '20270101c', diam = matchMedia('(prefers-reduced-motion: reduce)'), adegan = {}, rakitan = {};
   let T, A, janji, kanvas, label, petunjuk, render, scene, kamera, langit, surya, wadah, kini = null, sorot = null, sematan = null, seret = null, tampak = false, gagal = false, malam = false, jalan = 0, jam = 0, masuk = 0, sudut = 0, miring = .62;
 
   const siapkan = () => janji ??= new Promise((ok, salah) => {
@@ -97,7 +97,8 @@ const Panggung = (() => {
   }
   // Jarak kamera dipilih supaya lebar dan tinggi maket selalu muat.
   function arahkan() {
-    const k = kini.r.kamera, m0 = 1 - (1 - masuk) ** 3, tan = Math.tan(kamera.fov * Math.PI / 360), j = Math.max(k.luas / (tan * (kamera.userData.luas || 1)), k.tinggi / tan) * (1 + .35 * (1 - m0)), s = sudut + (1 - m0) * -.7 + (k.ayun && !seret && !diam.matches ? Math.sin(jam * .14) * k.ayun : 0), m = miring + (1 - m0) * .25, [x, y, z] = k.pusat;
+    // kamera.tenang: kamera masuk tanpa berputar.
+    const k = kini.r.kamera, m0 = 1 - (1 - masuk) ** 3, tan = Math.tan(kamera.fov * Math.PI / 360), j = Math.max(k.luas / (tan * (kamera.userData.luas || 1)), k.tinggi / tan) * (1 + (k.tenang ? .05 : .35) * (1 - m0)), s = sudut + (k.tenang ? 0 : (1 - m0) * -.7) + (k.ayun && !seret && !diam.matches ? Math.sin(jam * .14) * k.ayun : 0), m = miring + (k.tenang ? 0 : (1 - m0) * .25), [x, y, z] = k.pusat;
     kamera.position.set(x + Math.sin(s) * Math.cos(m) * j, y + Math.sin(m) * j, z + Math.cos(s) * Math.cos(m) * j); kamera.lookAt(x, y, z);
   }
   function langkah(dt) {

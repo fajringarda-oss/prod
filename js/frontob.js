@@ -132,7 +132,7 @@ Panggung.adegan.front = A => {
   const DEBU = 60, debu = new T.InstancedMesh(new T.IcosahedronGeometry(.24, 0), new T.MeshStandardMaterial({ color: 0xe0d4bd, transparent: true, opacity: .38, roughness: 1, depthWrite: false }), DEBU), butir = Array.from({ length: DEBU }, () => ({ u: 9, x: 0, y: 0, z: 0, s: 1 })), JATUH = 9, jatuh = new T.InstancedMesh(new T.IcosahedronGeometry(.09, 0), isiOb, MAKS * JATUH); debu.frustumCulled = jatuh.frustumCulled = false; akar.add(debu, jatuh); let giliran = 0, jeda = 0; const kepul = (x, y, z, s) => Object.assign(butir[giliran++ % DEBU], { u: 0, x, y, z, s });
   const m1 = A.menara(-16.6, 1.4, 1.1, [-4, 4], 90), m2 = A.menara(16.8, 1.5, -1.1, [4, 4], 90), m3 = A.menara(16.4, -6.2, -1, [2, -6], 80); [[m1, -16.6, 1.4], [m2, 16.8, 1.5], [m3, 16.4, -6.2]].forEach(([m, x, z]) => { m.g.position.y = yDi(x, z); akar.add(m.g); });
 
-  const kamera = { luas: 19, tinggi: 11, pusat: [0, 1, -2], miring: kecil ? .78 : .5, ayun: .07 }, SUSUN = [[1, 3.2, 14.5, 8.6], [2, .2, 16.4, 10.4], [3, -3, 18.2, 12.2]]; let d = { benda: [] };
+  const kamera = { luas: 19, tinggi: 11, pusat: [0, 1, -2], miring: kecil ? .78 : .5, ayun: 0, tenang: true }, SUSUN = [[1, 3.2, 14.5, 8.6], [2, .2, 16.4, 10.4], [3, -3, 18.2, 12.2]]; let d = { benda: [] };
   return {
     akar, lampu: [m1.s, m2.s, m3.s], bayang: [0, 25], kamera,
     isi(data, baru) {
@@ -145,6 +145,7 @@ Panggung.adegan.front = A => {
     },
     warnai(sorot) { pos.forEach((p, i) => { p.n.s.visible = i > 0; const u = PAPAN * (p.g === sorot ? 1.12 : 1); p.n.s.scale.set(2.8 * u / S, u / S, 1); }); },
     langkah(dtk, w) {
+      w *= .32;   // gerak diperlambat supaya tidak membuat pusing
       let gerak = false, nj = 0;
       pos.forEach((p, i) => {
         if (!p.x) return; if (A.kejar(p.u, dtk)) gerak = true; const s = Math.max(.02, p.u.v), t = sisa(w + p.tunda, GILIR), muat = t < ISI, u = muat ? t / (ISI / KALI) % 1 : 0, ke = muat ? Math.floor(t / (ISI / KALI)) : KALI; p.dg.pose(u);

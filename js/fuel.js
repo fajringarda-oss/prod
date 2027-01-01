@@ -40,7 +40,7 @@ function donat(data, total) {
 }
 
 async function halFuel() {
-  $('#isi').innerHTML = `<div class="fuel"><div class="judul"><div>${PT()}<h1>Fuel command center</h1><p id="ketbulan"></p></div><div class="saring"><label>Bulan<input type="month" id="bulan" value="${S.bulan}" max="${hariIni().slice(0, 7)}"></label></div></div><nav class="pita" id="pita" aria-label="Pilih tanggal"></nav><div id="badan"></div></div>`;
+  $('#isi').innerHTML = `<div class="fuel"><div class="judul"><div>${PT()}<h1>Fuel command center</h1><p id="ketbulan"></p></div><div class="saring">${isianBulan(S.bulan)}</div></div><nav class="pita" id="pita" aria-label="Pilih tanggal"></nav><div id="badan"></div></div>`;
   let d, bs, tgls;
   const tandai = () => $$('.hari').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === S.hari));
   const geser = halus => { const p = $('#pita'), x = $('.hari[aria-pressed=true]'); if (x) p.scrollTo({ left: x.offsetLeft - p.offsetLeft - (p.clientWidth - x.offsetWidth) / 2, behavior: halus && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' }); };
@@ -55,7 +55,7 @@ async function halFuel() {
     $('#pita').innerHTML = tgls.length ? chip('', 'Semua tanggal', 'Satu bulan', jml(d.Solar, 'liter'), 28) + tgls.map(t => { const x = new Date(t + 'T00:00:00'), l = jml(per[t], 'liter'); return chip(t, x.toLocaleDateString('id-ID', { weekday: 'short' }), x.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }), l, Math.max(3, l / maks * 28)); }).join('') : '';
     $$('.hari').forEach(b => b.onclick = () => S.pilihHari(b.dataset.t, true)); tandai(); geser(); gambar(); siapkanLain();
   };
-  $('#bulan').onchange = e => { if (/^\d{4}-\d{2}$/.test(e.target.value)) { S.bulan = e.target.value; ambil(); } };
+  pasangBulan(ambil);
   S.ulang = gambar;
   S.pilihHari = (t, dariPita) => { if (!$(`.hari[data-t="${t}"]`)) return; S.hari = !dariPita && S.hari === t ? '' : t; tandai(); geser(true); gambar(); };
   await ambil();

@@ -20,6 +20,10 @@ const bagi = (a, b) => b ? a / b : null;
 const idBaru = () => crypto.randomUUID ? crypto.randomUUID() : 'd' + Date.now() + Math.random().toString(16).slice(2);
 
 const S = { user: null, master: {}, dari: hariIni().slice(0, 8) + '01', sampai: hariIni(), bulan: hariIni().slice(0, 7), hari: '', pit: '', vendor: '', cari: '', batas: 100, data: [], urut: 0 };
+// Bulan yang dipilih berlaku untuk semua tab: Dasbor dan Fuel memakai S.bulan, tab lain memakai S.dari sampai S.sampai. Bulan berjalan dihitung sampai hari ini.
+const akhirRentang = b => b === hariIni().slice(0, 7) ? hariIni() : `${b}-${akhirBulan(b)}`;
+function pakaiBulan(b) { S.bulan = b; S.hari = ''; S.dari = b + '-01'; S.sampai = akhirRentang(b); }
+const bulanRentang = () => { const b = S.dari.slice(0, 7); return S.dari === b + '-01' && S.sampai === akhirRentang(b) ? b : ''; };   // kosong = rentangnya bukan satu bulan
 const MENU = [
   ['', [['dasbor', 'Dasbor'], ['coal', 'Coal getting'], ['ob', 'OB removal'], ['barging', 'Barging'], ['fuel', 'Fuel command center'], ['laporan', 'Laporan'], ['performa', 'Performa alat'], ['unggah', 'Unggah Excel']]],
   ['Input harian', [['isijam', 'Isi jam alat per shift'], ['Produksi', 'Produksi per digger'], ['Hauling', 'Hauling per unit'], ['Timbangan', 'Ritase timbangan'], ['MutasiStok', 'Stockpile dan kapal'], ['Solar', 'Pemakaian solar'], ['MasukSolar', 'Penerimaan solar'], ['Cuaca', 'Hujan dan slippery'], ['JamAlat', 'Jam alat']]],
@@ -123,11 +127,12 @@ const MINTA = {
 };
 // Setelah halaman pertama tampil, halaman ringkasan lain diambil satu per satu supaya klik pertamanya juga cepat.
 async function siapkanLain() {
-  if (S.siap === Simpanan.versi) return; S.siap = Simpanan.versi;
-  for (const h of ['coal', 'barging', 'laporan', 'catatan']) {
-    const isi = MINTA[h](), k = JSON.stringify(isi), v = Simpanan.versi;
+  const siap = [Simpanan.versi, S.bulan, S.dari, S.sampai].join(); if (S.siap === siap) return; S.siap = siap;
+  for (const isi of ['dasbor', 'coal', 'barging', 'laporan', 'catatan'].map(h => MINTA[h]())) {
+    const k = JSON.stringify(isi), v = Simpanan.versi;
     if (Simpanan.isi.has(k)) continue;
     try { const d = await minta(isi); if (v !== Simpanan.versi || !S.user) return; simpanDi(k, d); } catch { return; }
+    if (S.siap !== siap) return;   // bulan sudah diganti lagi
   }
 }
 // Stok, muatan kapal, dan angka tahunan per tanggal: posisi akhir bulan dikurangi mutasi sesudah tanggal itu.
@@ -159,7 +164,7 @@ const kpi = (nilai, ket, tambahan = '') => `<div class="panel kpi"><b>${nilai}</
 const PT = () => `<p class="pt">${esc(CONFIG.NAMA_PERUSAHAAN)}</p>`;
 async function halDasbor() {
   const pit = S.master.Pit.filter(p => p.aktif === 'Ya'); if (pit.length < 2) S.pit = '';
-  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Dasbor</h1><p id="ketbulan"></p></div><div class="saring"><label>Bulan<input type="month" id="bulan" value="${S.bulan}" max="${hariIni().slice(0, 7)}"></label>${pit.length > 1 ? `<label>Pit<select id="pit"><option value="">Semua pit</option>${pit.map(p => `<option ${p.nama === S.pit ? 'selected' : ''}>${esc(p.nama)}</option>`).join('')}</select></label>` : ''}</div></div><nav class="pita" id="pita" aria-label="Pilih tanggal"></nav><div id="badan"></div>`;
+  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Dasbor</h1><p id="ketbulan"></p></div><div class="saring">${isianBulan(S.bulan)}${pit.length > 1 ? `<label>Pit<select id="pit"><option value="">Semua pit</option>${pit.map(p => `<option ${p.nama === S.pit ? 'selected' : ''}>${esc(p.nama)}</option>`).join('')}</select></label>` : ''}</div></div><nav class="pita" id="pita" aria-label="Pilih tanggal"></nav><div id="badan"></div>`;
   let bln, d;
   const tandai = () => $$('.hari').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === S.hari));
   const geser = halus => { const p = $('#pita'), x = $('.hari[aria-pressed=true]'); if (x) p.scrollTo({ left: x.offsetLeft - p.offsetLeft - (p.clientWidth - x.offsetWidth) / 2, behavior: halus && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' }); };
@@ -177,7 +182,7 @@ async function halDasbor() {
     const n = await muatRentang($('#badan'), MINTA.dasbor()); if (!n) return;
     bln = n; gambarPita(); gambar(); siapkanLain();
   };
-  $('#bulan').onchange = e => { if (/^\d{4}-\d{2}$/.test(e.target.value)) { S.bulan = e.target.value; ambil(); } };
+  pasangBulan(ambil);
   if ($('#pit')) $('#pit').onchange = e => { S.pit = e.target.value; if (bln) { gambarPita(); gambar(); } };
   S.ulang = () => d && gambarDasbor(d);
   S.pilihHari = (t, dariPita) => {
@@ -234,9 +239,13 @@ function gambarDasbor(d) {
 let jamUkur; addEventListener('resize', () => { clearTimeout(jamUkur); jamUkur = setTimeout(() => ['dasbor', 'fuel'].includes(S.hal) && S.ulang?.(), 200); });
 
 /* ---------- Tabel data ---------- */
+const isianBulan = nilai => `<label class="sebulan">Bulan<input type="month" id="bulan" value="${nilai}" max="${hariIni().slice(0, 7)}"></label>`;
 const saringTgl = () => `<label>Dari<input type="date" id="dari" value="${S.dari}"></label><label>Sampai<input type="date" id="sampai" value="${S.sampai}"></label>`;
+const saringBulan = () => isianBulan(bulanRentang()) + saringTgl();
+function pasangBulan(ambil) { $('#bulan').onchange = e => { if (!/^\d{4}-\d{2}$/.test(e.target.value)) return; pakaiBulan(e.target.value); ambil(); }; }
 function pasangTgl(ambil) {
-  ['dari', 'sampai'].forEach(k => $('#' + k).onchange = e => { if (!e.target.value) return; S[k] = e.target.value; if (S.dari > S.sampai) return info('Tanggal awal melewati tanggal akhir.', true); ambil(); });
+  const b = $('#bulan'); if (b) pasangBulan(async () => { ['dari', 'sampai'].forEach(k => $('#' + k).value = S[k]); await ambil(); siapkanLain(); });
+  ['dari', 'sampai'].forEach(k => $('#' + k).onchange = e => { if (!e.target.value) return; S[k] = e.target.value; if (b) b.value = bulanRentang(); if (S.dari > S.sampai) return info('Tanggal awal melewati tanggal akhir.', true); ambil(); });
 }
 async function halTabel(t) {
   const s = SKEMA[t];
@@ -345,7 +354,7 @@ function tanyaHapus(t, r) {
 /* ---------- Barging ---------- */
 const tongkangBaku = s => String(s || 'Tidak diisi').replace(/\b(TB|BG)\.?\s+/g, '').trim();
 async function halBarging() {
-  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Barging</h1><p>Pemuatan batubara dari stockpile ke tongkang dan kapal.</p></div></div><div class="saring">${saringTgl()}<label>Stockpile<select id="fs"></select></label><label>Kapal<select id="fk"></select></label><label>Tongkang<select id="ft"></select></label><button id="csv">Unduh CSV</button></div><div id="badan"></div>`;
+  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Barging</h1><p>Pemuatan batubara dari stockpile ke tongkang dan kapal.</p></div></div><div class="saring">${saringBulan()}<label>Stockpile<select id="fs"></select></label><label>Kapal<select id="fk"></select></label><label>Tongkang<select id="ft"></select></label><button id="csv">Unduh CSV</button></div><div id="badan"></div>`;
   let d, muatan = [];
   const f = { fs: '', fk: '', ft: '' };
   const isiPilihan = () => [['fs', 'stockpile'], ['fk', 'kapal'], ['ft', 'tb']].forEach(([id, k]) => { const o = [...new Set(muatan.map(r => r[k]).filter(Boolean))].sort(); if (!o.includes(f[id])) f[id] = ''; $('#' + id).innerHTML = `<option value="">Semua</option>${o.map(x => `<option ${x === f[id] ? 'selected' : ''}>${esc(x)}</option>`).join('')}`; });
@@ -398,7 +407,7 @@ function unitRun(a, { shift, rit, isi, satuan, jam }) {
 const JAM = Array.from({ length: 24 }, (_, i) => (i + 7) % 24), menit = s => { const m = /^(\d\d):(\d\d)$/.exec(s || ''); return m ? +m[1] * 60 + +m[2] : null; };
 async function halCoal() {
   const milik = kontraktorDari(), f = { fk: '', fh: '' };
-  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Coal getting</h1><p>Ritase batubara dari timbangan. Siang 07–17, malam 19–05.</p></div></div><div class="saring">${saringTgl()}<label>Kontraktor<select id="fk"></select></label><label>Shift<select id="fh"><option value="">Semua</option>${SHIFT.map(x => `<option>${x}</option>`).join('')}</select></label></div><div id="badan"></div>`;
+  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Coal getting</h1><p>Ritase batubara dari timbangan. Siang 07–17, malam 19–05.</p></div></div><div class="saring">${saringBulan()}<label>Kontraktor<select id="fk"></select></label><label>Shift<select id="fh"><option value="">Semua</option>${SHIFT.map(x => `<option>${x}</option>`).join('')}</select></label></div><div id="badan"></div>`;
   let trip = [];
   const gambar = () => {
     const w = $('#badan'), a = trip.filter(r => (!f.fk || r.k === f.fk) && (!f.fh || r.shift === f.fh));
@@ -433,7 +442,7 @@ async function halCoal() {
 const obMud = r => Excel.truckMud(r, CONFIG.OB_MUD);
 async function halOb() {
   const milik = kontraktorDari(), model = Object.fromEntries(S.master.Unit.map(u => [u.kode, u.model])), f = { fk: '', fh: '' };
-  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>OB removal</h1><p>Overburden yang dikupas, per digger, kontraktor hauling, dan dump truck.</p></div></div><div class="saring">${saringTgl()}<label>Kontraktor hauling<select id="fk"></select></label><label>Shift<select id="fh"><option value="">Semua</option>${SHIFT.map(x => `<option>${x}</option>`).join('')}</select></label><button id="csv">Unduh CSV</button></div><div id="badan"></div>`;
+  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>OB removal</h1><p>Overburden yang dikupas, per digger, kontraktor hauling, dan dump truck.</p></div></div><div class="saring">${saringBulan()}<label>Kontraktor hauling<select id="fk"></select></label><label>Shift<select id="fh"><option value="">Semua</option>${SHIFT.map(x => `<option>${x}</option>`).join('')}</select></label><button id="csv">Unduh CSV</button></div><div id="badan"></div>`;
   let gali = [], angkut = [], cg = [], harian = [];
   const gambar = () => {
     // Digger tidak punya kolom kontraktor hauling, jadi saat kontraktor dipilih angkanya diambil dari data hauling.
@@ -575,7 +584,7 @@ function tinjau(renc, gagal) {
         master.push(...(await kirimImpor(r, s)).master); s.forEach(x => jadi.add(x));
       }
       S.master = (await api('awal')).master;
-      const a = [...jadi].sort().at(-1); S.bulan = a.slice(0, 7); S.hari = '';
+      const a = [...jadi].sort().at(-1); pakaiBulan(a.slice(0, 7));
       w.innerHTML = `<div class="kosong-hal"><p><b>${jadi.size} hari tersimpan.</b>${master.length ? ` Data baru di Pengaturan: ${esc(master.join(', '))}.` : ''}</p><a class="tombol utama" href="#dasbor">Lihat dasbor</a></div>`;
     } catch (x) { if (x.kode === 'SESI') return tangani(x); $('#maju').innerHTML = `<span class="salah-teks">${jadi.size ? `Baru ${jadi.size} hari yang tersimpan, sisanya belum. ` : ''}${esc(x.message)}${x.kode === 'JARINGAN' ? ' Bagian terakhir mungkin tetap tersimpan. Unggah lagi file yang sama; tanggal yang sudah masuk akan bertanda Sama.' : ''}</span>`; $$('input', w).forEach(i => i.disabled = false); segar(); }
   };
@@ -590,7 +599,7 @@ function kirimImpor({ h, tabel, hanya }, s) {
 
 /* ---------- Laporan ---------- */
 async function halLaporan() {
-  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Laporan produksi</h1></div></div><div class="saring">${saringTgl()}<button id="csv">Unduh CSV</button><button id="cetak">Cetak / simpan PDF</button></div><div id="badan"></div>`;
+  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Laporan produksi</h1></div></div><div class="saring">${saringBulan()}<button id="csv">Unduh CSV</button><button id="cetak">Cetak / simpan PDF</button></div><div id="badan"></div>`;
   let harian = [];
   const ambil = async () => {
     const d = await muatRentang($('#badan'), MINTA.laporan()); if (!d) return;
@@ -641,7 +650,7 @@ function dataPerforma(d) {
   return { awal, akhir, hari, vendor, giat: Ab.kegiatan(d), semua: hitungPerforma(unit, 24 * hari) };
 }
 async function halPerforma() {
-  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Performa alat</h1><p>PA, MA, UA, EU, dan fuel ratio tiap vendor per unit</p></div></div><div class="saring">${saringTgl()}<label>Tampilan<select id="tampil"><option value="unit">Lembar per unit</option><option value="rekap" ${S.tampil === 'rekap' ? 'selected' : ''}>Rekap vendor</option></select></label><label>Vendor<select id="vendor"></select></label><label id="lunit">Unit<select id="unitab"></select></label><button id="csv">Unduh CSV</button><button class="utama" id="cetak">Cetak / simpan PDF</button></div><div id="badan"></div>`;
+  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Performa alat</h1><p>PA, MA, UA, EU, dan fuel ratio tiap vendor per unit</p></div></div><div class="saring">${saringBulan()}<label>Tampilan<select id="tampil"><option value="unit">Lembar per unit</option><option value="rekap" ${S.tampil === 'rekap' ? 'selected' : ''}>Rekap vendor</option></select></label><label>Vendor<select id="vendor"></select></label><label id="lunit">Unit<select id="unitab"></select></label><button id="csv">Unduh CSV</button><button class="utama" id="cetak">Cetak / simpan PDF</button></div><div id="badan"></div>`;
   let p = null, catatan = null; const rekap = () => S.tampil === 'rekap', terpilih = () => p.vendor.filter(v => !S.vendor || v.nama === S.vendor);
   const unitAb = () => terpilih().flatMap(v => v.unit.filter(x => !S.unitAb || x.u === S.unitAb).map(x => [v, x]));
   const KEPALA = ['Kerja', 'Standby', 'Breakdown', 'Total jam', 'PA (%)', 'MA (%)', 'UA (%)', 'EU (%)', 'Solar (L)', 'Fuel ratio (L/jam)'], KOL = ['w', 's', 'r', 't', 'pa', 'ma', 'ua', 'eu', 'l', 'fr'], DES = [2, 2, 2, 2, 2, 2, 2, 2, 0, 2];

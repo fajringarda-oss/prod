@@ -479,7 +479,7 @@ async function halOb() {
     // Per digger: front muat, tumpukan sebanding BCM. Kontraktor dipilih: kubus per dump truck.
     const teratas = benda.slice(0, 5).map(x => `${x.n} ${angka(x.v, 2)} BCM`).join(', ');
     if (f.fk) Panggung.pasang($('.panggung', w), 'kubus', { kunci: S.dari + S.sampai + f.fk, petunjuk: 'Satu kubus = tanah yang diangkut satu dump truck, skala sebenarnya. Geser untuk memutar', uraian: `Kubus tanah per dump truck: ${teratas}. Angka lengkap ada di tabel di bawah.`, benda: benda.slice(0, 24).map(x => ({ nama: x.n, ket: '', v: x.v, rit: x.rit })) });
-    else Panggung.pasang($('.panggung', w), 'front', { kunci: S.dari + S.sampai, petunjuk: `${benda.length > 12 ? '12 digger terbesar. ' : ''}Besar tumpukan mengikuti BCM. Klik digger untuk rincian`, uraian: `Front muat OB per digger: ${teratas}. Angka lengkap ada di tabel di bawah.`, benda: benda.map(x => ({ nama: x.n, ket: x.ket, v: x.v, rit: x.rit, ritMud: jml(galiMud.filter(r => r.excavator === x.n), 'ritase') })) });
+    else Panggung.pasang($('.panggung', w), 'front', { kunci: S.dari + S.sampai, petunjuk: `${benda.length > (innerWidth < 700 ? 6 : 12) ? (innerWidth < 700 ? 6 : 12) + ' digger terbesar. ' : ''}Besar tumpukan mengikuti BCM. Klik digger untuk rincian`, uraian: `Front muat OB per digger: ${teratas}. Angka lengkap ada di tabel di bawah.`, benda: benda.map(x => ({ nama: x.n, ket: x.ket, v: x.v, rit: x.rit, ritMud: jml(galiMud.filter(r => r.excavator === x.n), 'ritase') })) });
     gerakAngka(w);
   };
   const ambil = async () => {

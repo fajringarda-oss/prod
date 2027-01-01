@@ -2,7 +2,7 @@
    Satu kanvas WebGL dipakai bergantian oleh semua halaman. Isi tiap adegan ada di adegan.js.
    Siang bila tampilan terang, malam bila tampilan gelap. Tanpa WebGL, halaman tetap tampil dengan angka saja. */
 const Panggung = (() => {
-  const VERSI = '20270101c', diam = matchMedia('(prefers-reduced-motion: reduce)'), adegan = {}, rakitan = {};
+  const VERSI = '20270101d', diam = matchMedia('(prefers-reduced-motion: reduce)'), adegan = {}, rakitan = {};
   let T, A, janji, kanvas, label, petunjuk, render, scene, kamera, langit, surya, wadah, kini = null, sorot = null, sematan = null, seret = null, tampak = false, gagal = false, malam = false, jalan = 0, jam = 0, masuk = 0, sudut = 0, miring = .62;
 
   const siapkan = () => janji ??= new Promise((ok, salah) => {
@@ -83,12 +83,16 @@ const Panggung = (() => {
     // Maket yang lebar menggeser matahari dan melebarkan daerah bayangan.
     { const [x, r] = kini.r.bayang || [0, 21], k = surya.shadow.camera; surya.position.x += x; surya.target.position.x = x; if (k.right !== r) { Object.assign(k, { left: -r, right: r, top: r, bottom: -r }); k.updateProjectionMatrix(); } }
     kini.r.lampu.forEach(s => s.intensity = malam ? s.userData.kuat : 0); A.bahan.lampu.emissiveIntensity = malam ? 2.6 : 0; render.toneMappingExposure = malam ? 1.05 : 1;
-    kini.r.suasana?.({ surya, langit, malam }); kini.r.warnai?.(sorot);
+    scene.fog = kini.r.kabut?.(malam) || null; kini.r.suasana?.({ surya, langit, malam }); kini.r.warnai?.(sorot);
   }
 
+  // Di komputer yang lambat gambar dibuat lebih ringan: mula-mula ketajamannya, lalu bayangan tidak dihitung di setiap gambar.
+  let mutu = 2, lambat = 0, ke = 0;
+  const rasio = () => Math.min(devicePixelRatio || 1, kanvas.clientWidth < 600 ? 1.75 : 2, [.8, 1, 2][mutu]);
+  const jagaLaju = dt => { lambat = dt > 75 ? lambat + Math.min(dt, 250) : Math.max(0, lambat - 150); if (lambat > 2500 && mutu) { mutu--; lambat = 0; render.setPixelRatio(rasio()); } if (!mutu) { render.shadowMap.autoUpdate = false; if (++ke % 3 === 0) render.shadowMap.needsUpdate = true; } };
   function ukur() {
     const l = kanvas.clientWidth, t = kanvas.clientHeight; if (!l || !t || !kini) return;
-    render.setPixelRatio(Math.min(devicePixelRatio || 1, l < 600 ? 1.75 : 2)); render.setSize(l, t, false); kamera.aspect = l / t;
+    render.setPixelRatio(rasio()); render.setSize(l, t, false); render.shadowMap.needsUpdate = true; kamera.aspect = l / t;
     // Panel angka menutup sisi kiri, jadi pusat gambar digeser ke ruang yang tersisa.
     // Panel yang pendek hanya menutup sudut atas, jadi maket boleh lebih ke tengah.
     const panel = wadah?.parentElement?.querySelector('.panel'), tutup = panel && getComputedStyle(panel).position === 'absolute' ? (panel.offsetLeft + panel.offsetWidth) * (panel.offsetHeight < t * .45 ? .62 : 1) : 0;
@@ -109,7 +113,7 @@ const Panggung = (() => {
   function putar() {
     if (!(tampak && !document.hidden && kini && !gagal && kanvas.isConnected)) { cancelAnimationFrame(jalan); jalan = 0; return; }
     if (jalan) return; let lalu = performance.now(), cepat = true;
-    const f = t => { jalan = 0; if (!tampak || document.hidden || gagal || !kanvas.isConnected) return; const dt = t - lalu; if (cepat || seret || dt > 31) { lalu = t; cepat = langkah(Math.min(.05, Math.max(0, dt / 1000))); if (diam.matches && !cepat) return; } jalan = requestAnimationFrame(f); };
+    const f = t => { jalan = 0; if (!tampak || document.hidden || gagal || !kanvas.isConnected) return; const dt = t - lalu; if (cepat || seret || dt > 31) { lalu = t; jagaLaju(dt); cepat = langkah(Math.min(.05, Math.max(0, dt / 1000))); if (diam.matches && !cepat) return; } jalan = requestAnimationFrame(f); };
     jalan = requestAnimationFrame(f);
   }
   const gambarSekali = () => { if (kini && !gagal && kanvas.isConnected) { langkah(0); putar(); } };
@@ -129,7 +133,7 @@ const Panggung = (() => {
     const sinar = new T.Raycaster(), p = new T.Vector2();
     const kena = e => { const r = kanvas.getBoundingClientRect(); p.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); sinar.setFromCamera(p, kamera); let o = sinar.intersectObjects(kini.r.sasaran(), true)[0]?.object || null; while (o && !o.userData.sasaran) o = o.parent; return o; };
     const tunjuk = o => {
-      const teks = o && kini.r.tip(o); if (teks) kanvas.dataset.tip = teks; else delete kanvas.dataset.tip;
+      const teks = o && o !== sematan?.o && kini.r.tip(o); if (teks) kanvas.dataset.tip = teks; else delete kanvas.dataset.tip;
       kanvas.style.cursor = o ? 'pointer' : 'grab'; if (o !== sorot) { sorot = o; kini.r.warnai?.(sorot); if (diam.matches) gambarSekali(); }
     };
     kanvas.addEventListener('pointerdown', e => { seret = { x: e.clientX, y: e.clientY, s: sudut, m: miring, jauh: 0 }; });
@@ -138,13 +142,13 @@ const Panggung = (() => {
       if (!seret) return e.pointerType === 'mouse' && tunjuk(kena(e));
       const dx = e.clientX - seret.x, dy = e.clientY - seret.y; seret.jauh = Math.max(seret.jauh, Math.hypot(dx, dy)); if (seret.jauh < 5) return;
       if (!kanvas.hasPointerCapture(e.pointerId)) kanvas.setPointerCapture(e.pointerId);
-      delete kanvas.dataset.tip; kanvas.style.cursor = 'grabbing'; sudut = Math.max(-1.05, Math.min(1.05, seret.s - dx * .006)); if (e.pointerType === 'mouse') miring = Math.max(.32, Math.min(1.25, seret.m + dy * .005)); if (diam.matches) gambarSekali();
+      delete kanvas.dataset.tip; kanvas.style.cursor = 'grabbing'; { const k = kini.r.kamera, p = k.putar || 1.05, [a, z] = k.tegak || [.32, 1.25]; sudut = Math.max(-p, Math.min(p, seret.s - dx * .006)); if (e.pointerType === 'mouse') miring = Math.max(a, Math.min(z, seret.m + dy * .005)); } if (diam.matches) gambarSekali();
     });
     const lepas = e => {
       const s = seret; seret = null; if (!s || s.jauh >= 5 || e.type !== 'pointerup') return;
       const o = kena(e); if (o && kini.r.klik?.(o)) { delete kanvas.dataset.tip; return; }
       // Benda tanpa tindakan: angkanya disematkan, berguna di layar sentuh. Ketuk lagi untuk melepas.
-      const sama = sematan?.o === o; sematan = o && !sama && kini.r.tip(o) ? { o, kelas: kini.r.kelas?.(o), html: kini.r.tip(o).split('|').map((x, i) => i === 1 ? `<b>${esc(x)}</b>` : `<small>${esc(x)}</small>`).join(''), di: v => kini.r.puncak(o, v) } : null; isiLabel(); gambarSekali();
+      const sama = sematan?.o === o; sematan = o && !sama && kini.r.tip(o) ? { o, kelas: kini.r.kelas?.(o), html: kini.r.tip(o).split('|').map((x, i) => i === 1 ? `<b>${esc(x)}</b>` : `<small>${esc(x)}</small>`).join(''), di: v => kini.r.puncak(o, v) } : null; if (sematan) { delete kanvas.dataset.tip; document.getElementById('tip')?.setAttribute('hidden', ''); } isiLabel(); gambarSekali();
     };
     kanvas.addEventListener('pointerup', lepas); kanvas.addEventListener('pointercancel', lepas); kanvas.addEventListener('pointerleave', () => { if (!seret) tunjuk(null); });
   }
@@ -156,7 +160,7 @@ const Panggung = (() => {
       if (!w) return; if (gagal) return tanpa(w); wadah = w;
       try { if (!render) { await siapkan(); if (wadah !== w || !w.isConnected) return; if (!render) bangun(); } rakitan[nama] ??= adegan[nama](A); } catch (e) { console.error(e); return mati(); }
       const r = rakitan[nama], ganti = kini?.nama !== nama, baru = ganti || kini.kunci !== data.kunci;
-      if (ganti) { if (kini) scene.remove(kini.r.akar); scene.add(r.akar); sudut = 0; miring = r.kamera.miring || .62; masuk = 0; }
+      if (ganti) { if (kini) scene.remove(kini.r.akar); scene.add(r.akar); sudut = 0; miring = r.kamera.miring || .62; masuk = 0; kamera.fov = r.kamera.fov || 27; }
       kini = { nama, r, kunci: data.kunci }; sorot = null; sematan = null;
       w.append(kanvas, label, petunjuk); petunjuk.textContent = data.petunjuk; kanvas.setAttribute('aria-label', data.uraian);
       r.isi(data, baru); isiLabel(); waktu(); ukur(); requestAnimationFrame(() => { if (kanvas.isConnected) { tampak = true; putar(); } });

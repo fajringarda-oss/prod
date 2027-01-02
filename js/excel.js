@@ -7,6 +7,8 @@ const Excel = (() => {
   const num = v => typeof v === 'number' && isFinite(v) ? v : 0, teks = v => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '', b3 = n => Math.round(n * 1000) / 1000;
   const iso = v => typeof v === 'number' && v > 30000 ? new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10) : '';
   const akhir = ws => { const m = /:[A-Z]+(\d+)$/.exec(ws?.['!ref'] || ''); return m ? +m[1] : 0; };
+  // Posisi blok di lembar harian bergeser setiap kali unit ditambah, jadi batasnya dicari dari judulnya. lain: dipakai kalau judulnya tidak ada.
+  const cariBaris = (ws, c, pola, dari, lain) => { for (let r = dari; r <= akhir(ws); r++) if (pola.test(teks(sel(ws, r, c)))) return r; return lain; };
   const pt = s => teks(s).replace('PT. BORNEO MEMBANGUN', 'PT. BM');
   const unitBaku = s => teks(s).replace(/^D (\d)/, 'DT $1').replace(/^F(\d)/, 'F $1');
   const jenisUnit = j => [[/kompresor|maint|travel|bis|tyre|crane/i, 'Lainnya'], [/excavator|\bPC\b/i, 'Excavator'], [/water truck/i, 'Water Truck'], [/fuel truck/i, 'Fuel Truck'], [/shacman|mercy|foton|dump|howo|hino|faw|cmt/i, 'Dump Truck'], [/dozer/i, 'Dozer'], [/grader/i, 'Grader'], [/compactor/i, 'Compactor'],
@@ -30,7 +32,7 @@ const Excel = (() => {
     const kodeAdm = {}; for (let r = 3; r <= akhir(S['BASE UNIT']); r++) { const a = teks(String(sel(S['BASE UNIT'], r, 2) ?? '')), u = unitBaku(sel(S['BASE UNIT'], r, 7)); if (a && u) kodeAdm[a] ??= u; }
     // Tonase batubara per truk per hari (kg) dari sheet Prod DT Coal OB, blok pertama
     const P = S['Prod DT Coal OB'], ton = {};
-    for (let r = 5; r < 74; r++) { const u = unitBaku(sel(P, r, 2)); if (u) for (let d = 1; d <= 31; d++) { const v = num(sel(P, r, 2 + d)); if (v) ton[u + '|' + d] = (ton[u + '|' + d] || 0) + v / 1000; } }
+    for (let r = 5; r < cariBaris(P, 2, /^TRIPS COAL/i, 5, 74); r++) { const u = unitBaku(sel(P, r, 2)); if (u) for (let d = 1; d <= 31; d++) { const v = num(sel(P, r, 2 + d)); if (v) ton[u + '|' + d] = (ton[u + '|' + d] || 0) + v / 1000; } }
 
     const adaHari = [];
     hariSheet(wb).forEach(s => {
@@ -41,7 +43,7 @@ const Excel = (() => {
       const jarak = b3(num(sel(M, m, 10)) * 1000) || '', SH = ['Siang', 'Malam'], sisa = [[0, 0], [0, 0]];
       // digger: 11/12 rit coal, 13/14 rit OB, 15/16 ton, 17/18 BCM
       let tonDigger = 0;
-      for (let r = 34; r < 51; r++) {
+      for (let r = 34; r < cariBaris(w, 9, /^TOTAL$/i, 34, 51); r++) {
         const u = unitBaku(g(r, 8)); if (!u) continue;
         [0, 1].forEach(i => {
           const ro = num(g(r, 13 + i)), rc = num(g(r, 11 + i)); sisa[i][0] += ro; sisa[i][1] += rc; tonDigger += num(g(r, 15 + i));
@@ -62,7 +64,7 @@ const Excel = (() => {
       const simpanBlok = () => semua.forEach(b => { const tt = b.ton || 0, rc = b.rc[0] + b.rc[1];
           [0, 1].forEach(i => { if (b.ro[i]) tambah(h, 'Hauling', { tanggal: t, shift: SH[i], material: 'Overburden', unit: b.u, ritase: b.ro[i], volume: b3(b.bcm[i]), catatan: '' });
             if (b.rc[i]) { tambah(h, 'Hauling', { tanggal: t, shift: SH[i], material: 'Batubara', unit: b.u, ritase: b.rc[i], volume: b3(tt * b.rc[i] / rc), catatan: b.duga ? 'Tonase perkiraan dari rata-rata per rit' : b.rc[1 - i] ? 'Tonase harian dibagi menurut ritase shift' : '' }); } }); });
-      for (let r = 91; r < 212; r++) {
+      for (let r = cariBaris(w, 8, /^HAULING$/i, 52, 90) + 1; r < cariBaris(w, 7, /^GRAFIK$/i, 100, 212); r++) {
         const o = teks(g(r, 7)), j = teks(g(r, 10)); if (/^(PT|CV)/i.test(o)) { milik = pt(o); blok = []; }
         if (j === 'NETTO') { tutup(r); continue; } if (j === 'TOTAL' || !milik) continue;
         const u = unitBaku(g(r, 8)); if (!u) continue;

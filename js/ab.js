@@ -14,8 +14,11 @@ const Ab = (() => {
     isi(d.Produksi, 'Loading'); isi(d.Hauling, 'Hauling');
     return Object.fromEntries(Object.entries(k).map(([n, x]) => [n, `${x.kerja} ${[...x.bahan].sort().reverse().join(', ')}`]));
   }
+  // Catatan yang menyebut kegiatan, misalnya "DOZING OB DI DISPOSAL (PATAH PIN)", ditampilkan apa adanya: jam breakdown sudah ada di kolomnya.
+  const KEGIATAN = /^(loading|hauling|dozing|grade|pemadatan|pompa air|genera?l? service|service jalan|pelebaran|langsir|sic?de cast|line clearing|buat|perbaikan jalan)\b/i;
   function remark(r, kerja) {
     const c = (r?.catatan || '').trim();
+    if (r?.jam_kerja > 0 && KEGIATAN.test(c)) return c;
     if (r?.breakdown > 0) return !c ? 'Breakdown' : /^(breakdown|bd)\b/i.test(c) ? c : `Breakdown (${c})`;
     return c || kerja || '';
   }

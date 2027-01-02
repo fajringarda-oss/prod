@@ -65,5 +65,5 @@ const Ab = (() => {
     nama[k] = e.target.value.trim(); try { localStorage.setItem('ab', JSON.stringify(nama)); } catch { /* mode privat */ }
     document.querySelectorAll('[data-ab]').forEach(i => { if (i !== e.target && i.dataset.ab === k) i.value = e.target.value; });
   });
-  return { kunci, kegiatan, baris, perBulan, lembar };
+  return { kunci, kegiatan, baris, perBulan, lembar, isian, nama: k => nama[k] || '' };
 })();

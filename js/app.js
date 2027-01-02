@@ -405,6 +405,8 @@ async function halBarging() {
 // o.per membagi jumlah isi, misalnya 1000 untuk kg ke ton. o.jarak menghitung jarak hauling, o.unit menambah jumlah dump truck.
 // Nama gabungan "ES BMA 503 / ES BMA 506" dipakai bila ritase mud tidak bisa dipisah per exca; pemiliknya ikut exca pertama.
 const pemilikExca = milik => n => milik(String(n || '').split(' / ')[0]);
+// Rentang awal berita acara: satu bulan penuh, atau sampai data terakhir kalau bulannya masih berjalan.
+const rentangBa = a => ({ awal: S.bulan + '-01', akhir: S.bulan < hariIni().slice(0, 7) || !a.length ? `${S.bulan}-${akhirBulan(S.bulan)}` : a.reduce((m, r) => r.tanggal > m ? r.tanggal : m, '') });
 function rekapExca(judul, a, o) {
   const unik = (x, k) => new Set(x.map(r => r[k])).size, s = o.satuan, per = o.per || 1, ket = o.ket ? `<p class="ket">${o.ket}</p>` : '';
   if (!a.length) return `<section class="lap exca"><h2>${judul}</h2>${ket}</section>`;
@@ -441,7 +443,7 @@ const MEREK = ['Shacman', 'FAW', 'Hino', 'Foton', 'Howo', 'Mercy'], merek = m =>
 async function halCoal() {
   const milik = kontraktorDari(), model = Object.fromEntries(S.master.Unit.map(u => [u.kode, u.model])), f = { fk: '', fh: '' };
   let fv = ''; // vendor yang diklik di panel atau tabel rekap
-  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Coal getting</h1><p>Ritase batubara dari timbangan. Siang 07–17, malam 19–05.</p></div></div><div class="saring">${isianBulan(S.bulan)}<label>Kontraktor<select id="fk"></select></label><label>Shift<select id="fh"><option value="">Semua</option>${SHIFT.map(x => `<option>${x}</option>`).join('')}</select></label></div>${PITA}<div id="badan"></div>`;
+  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>Coal getting</h1><p>Ritase batubara dari timbangan. Siang 07–17, malam 19–05.</p></div></div><div class="saring">${isianBulan(S.bulan)}<label>Kontraktor<select id="fk"></select></label><label>Shift<select id="fh"><option value="">Semua</option>${SHIFT.map(x => `<option>${x}</option>`).join('')}</select></label><button id="ba">Berita acara PDF</button></div>${PITA}<div id="badan"></div>`;
   let trip = [];
   const shiftIni = r => !f.fh || r.shift === f.fh, pilihan = r => shiftIni(r) && (!f.fk || r.k === f.fk) && (!fv || r.v === fv);
   // Pita memuat semua tanggal yang ada ritasenya; angkanya mengikuti kontraktor, shift, dan vendor yang dipilih.
@@ -494,6 +496,11 @@ async function halCoal() {
     (y.matches('button') ? y : $('button', y)).focus({ preventScroll: true }); scrollBy({ top: y.getBoundingClientRect().top - atas, behavior: 'instant' });
   };
   Object.keys(f).forEach(k => $('#' + k).onchange = e => { f[k] = e.target.value; segar(); });
+  // Berita acara memakai semua ritase bulan ini, tanpa saringan shift dan tanggal: exca menurut pemiliknya, DT menurut kontraktornya.
+  $('#ba').onclick = () => {
+    const pemilik = pemilikExca(milik), baris = (unit, k) => trip.map(r => ({ t: r.tanggal, unit: unit(r), k: k(r), g: r.v, rit: 1, v: r.netto }));
+    Ba.buka('coal', { per: 1000, ...rentangBa(trip), exca: baris(r => r.digger || 'Tidak tercatat', r => pemilik(r.digger)), dt: baris(r => r.unit, r => r.k), ket: (R, p) => p.rata ? 'Tonase dihitung dari rata-rata tonase harian dikali jumlah trip.' : 'Tonase menurut hasil timbangan tiap trip.' }, f.fk);
+  };
   pasangBulan(ambil); await ambil();
 }
 
@@ -501,7 +508,7 @@ async function halCoal() {
 const obMud = r => Excel.truckMud(r, CONFIG.OB_MUD);
 async function halOb() {
   const milik = kontraktorDari(), model = Object.fromEntries(S.master.Unit.map(u => [u.kode, u.model])), f = { fk: '', fh: '' };
-  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>OB removal</h1><p>Overburden yang dikupas, per exca, kontraktor hauling, dan dump truck.</p></div></div><div class="saring">${isianBulan(S.bulan)}<label>Kontraktor hauling<select id="fk"></select></label><label>Shift<select id="fh"><option value="">Semua</option>${SHIFT.map(x => `<option>${x}</option>`).join('')}</select></label><button id="csv">Unduh CSV</button></div>${PITA}<div id="badan"></div>`;
+  $('#isi').innerHTML = `<div class="judul"><div>${PT()}<h1>OB removal</h1><p>Overburden yang dikupas, per exca, kontraktor hauling, dan dump truck.</p></div></div><div class="saring">${isianBulan(S.bulan)}<label>Kontraktor hauling<select id="fk"></select></label><label>Shift<select id="fh"><option value="">Semua</option>${SHIFT.map(x => `<option>${x}</option>`).join('')}</select></label><button id="csv">Unduh CSV</button><button id="ba">Berita acara PDF</button></div>${PITA}<div id="badan"></div>`;
   let gali = [], angkut = [], cg = [], harian = [];
   // Digger tidak punya kolom kontraktor hauling, jadi saat kontraktor dipilih angkanya diambil dari data hauling.
   const sebulan = () => (f.fk ? angkut.filter(r => r.k === f.fk) : gali).filter(r => !f.fh || r.shift === f.fh);
@@ -565,6 +572,11 @@ async function halOb() {
     const o = [...new Set(angkut.map(r => r.k))].sort(); if (!o.includes(f.fk)) f.fk = ''; $('#fk').innerHTML = `<option value="">Semua</option>${o.map(x => `<option ${x === f.fk ? 'selected' : ''}>${esc(x)}</option>`).join('')}`; segar(); siapkanLain();
   };
   Object.keys(f).forEach(k => $('#' + k).onchange = e => { f[k] = e.target.value; segar(); });
+  // Berita acara memakai semua OB bulan ini. OB mud per exca hanya ditulis kalau ritase digger mud cocok dengan ritase dump truck-nya.
+  $('#ba').onclick = () => {
+    const pemilik = pemilikExca(milik), kel = Excel.mud(gali, angkut.filter(obMud), CONFIG.OB_MUD), lumpur = new Set(kel.every(g => g.pas) ? kel.flatMap(g => g.digger) : []), baris = (r, unit, k, mud) => ({ t: r.tanggal, unit, k, rit: Number(r.ritase) || 0, v: Number(r.volume) || 0, mud });
+    Ba.buka('ob', { ...rentangBa([...gali, ...angkut]), exca: gali.map(r => baris(r, r.excavator || 'Tidak tercatat', pemilik(r.excavator), lumpur.has(r))), dt: angkut.map(r => baris(r, r.unit, r.k, obMud(r))), ket: R => R.mud ? `OB MUD diangkut unit ${CONFIG.OB_MUD.awalan.trim()} dengan jarak hauling ${angka(CONFIG.OB_MUD.jarak)} m.` : '' }, f.fk);
+  };
   $('#csv').onclick = () => unduhCsv('ob-removal', ['Tanggal', 'Rit siang', 'OB siang (BCM)', 'Rit malam', 'OB malam (BCM)', 'Total rit', 'Total OB (BCM)', 'Rit OB', 'OB (BCM)', 'Rit OB mud', 'OB mud (BCM)', 'Jarak OB (m)', 'Jarak OB mud (m)'], harian.map(r => r.map(x => typeof x === 'number' ? Math.round(x * 100) / 100 : x)));
   pasangBulan(ambil); await ambil();
 }

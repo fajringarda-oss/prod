@@ -48,7 +48,7 @@ const Ab = (() => {
       const [a, b] = [B[2 * i], B[2 * i + 1]], g = new Date(t + 'T00:00:00Z').getUTCDay(), ld = g === 0 ? ' mg' : g === 5 ? ' jm' : '';
       return `<tr><td rowspan="2" class="c">${i + 1}</td><td rowspan="2" class="c${ld}">${HARI[g]}</td><td rowspan="2" class="c">${t.slice(8)}-${BULAN[+t.slice(5, 7) - 1].slice(0, 3)}</td><td class="c">DAY</td>${sel(a)}<td rowspan="2" class="c">${n2(a.w + b.w)}</td>${sisa(a)}<td rowspan="2" class="c">24</td><td rowspan="2">${n0(a.l)}</td>${ket(a)}</tr><tr><td class="c ml">NIGHT</td>${sel(b)}${sisa(b)}${ket(b)}</tr>`;
     }).join('');
-    const ttd = [['prep|' + v.nama, 'PREPARED BY,', 'PJO'], ['check', 'CHECKED BY,', 'ADM PRODUKSI'], ['verif', 'VERIFIED BY,', 'MANAGER ENG'], ['appr', 'APPROVED BY,', 'DIREKTUR']];
+    const ttd = [['prep|' + v.nama, 'PREPARED BY,', 'PJO'], ['check', 'CHECKED BY,', 'ADM PRODUKSI'], ['verif', 'VERIFIED BY,', 'MANAGER PTS'], ['appr', 'APPROVED BY,', 'DIREKTUR']];
     return `<section class="ab"${lebih > 4 ? ` style="--kecil:${(277 / (277 + lebih)).toFixed(3)}"` : ''}><header><img src="img/logo.jpg" alt="${esc(CONFIG.NAMA_PERUSAHAAN)}" width="594" height="117"><div>${isian('vendor|' + v.nama, 'Nama lengkap vendor', v.nama)}<p>BA PEMAKAIAN UNIT</p><p>PERIODE: ${periode(hari)}</p></div>
       <dl><dt>UNIT</dt><dd>${esc(x.jenis)}</dd><dt>TYPE</dt><dd>${esc(x.model)}</dd><dt>NO</dt><dd>${esc(x.u)}</dd></dl></header>
       <table><colgroup>${[4, 9.4, 6.3, 5.6, 13.6, 7.6, 7.6, 5.4, 6, 6.2, 6.6, 5, 6.2, 17.5].map(l => `<col style="width:${l}%">`).join('')}</colgroup>
